@@ -142,6 +142,8 @@ Properties read from `application-local.properties`:
 - `google.ai.gemini.embedding-model-name`
 - `spring.datasource.url/username/password`
 
+**Gotcha:** Non-Spring tests call `.strip()` on the password value; Spring Boot does not. Trailing whitespace on `spring.datasource.password` causes `CollegeAdvisorApplicationTests` to fail with `PSQLException: password authentication failed` while the non-Spring react tests still pass.
+
 Both `spring-boot-starter-webflux` and `spring-boot-starter-webmvc` are on the classpath. PostgreSQL is required for production and integration tests but not skeleton/LLM-only tests.
 
 ### RAG ingestion pipeline (`service/rag/`)
@@ -163,6 +165,6 @@ Run with `./mvnw exec:java -Dexec.mainClass=com.college_advisor.ingest.RagIngest
 
 - `GraphSkeletonTest` — no Spring, no network; calls `ParentGraph.build(forceRoute)` with stub nodes. Use this first for any new node logic.
 - `ReactAgentMockedRouterTest` — no Spring; uses `ParentGraph.build(forceRoute, agentClient, toolRegistry)` with real Gemini + real Supabase DB. Tests the full ReAct tool loop.
-- `ReactAgentLlmTest` — no Spring, no DB; tests `GeminiAgentClient` directly.
+- `ReactAgentLlmTest` — no Spring; uses `ParentGraph.build(routerClient, agentClient, toolRegistry)` with real Gemini router + real Supabase DB. Full pipeline, no stub. Test inputs shared from `RouterLlmTest#reactAgentInputs`.
 - `RouterLlmTest` — no Spring; instantiates `GeminiRouterClient` from properties, tests only classification.
 - `CollegeAdvisorApplicationTests` — full Spring context, requires `@ActiveProfiles("local")` and a running DB.
