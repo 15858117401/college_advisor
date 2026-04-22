@@ -37,7 +37,7 @@ public class ParentGraph {
             ToolRegistry toolRegistry) throws Exception {
 
         var router      = new RouterNode(routerClient);
-        var clarify     = new ClarifyNode();
+        var clarify     = new ClarifyNode(agentClient);
         var reactAgent  = new ReactAgentNode(agentClient, toolRegistry);
         var reactTools  = new ReactToolsNode(toolRegistry);
         var buildSingle = new BuildSinglePlanNode();
@@ -169,7 +169,7 @@ public class ParentGraph {
                                                   ToolRegistry toolRegistry) throws Exception {
 
         var router      = new RouterNode(forceRoute);
-        var clarify     = new ClarifyNode();
+        var clarify     = new ClarifyNode(agentClient);
         var reactAgent  = new ReactAgentNode(agentClient, toolRegistry);
         var reactTools  = new ReactToolsNode(toolRegistry);
         var buildSingle = new BuildSinglePlanNode();

@@ -26,7 +26,10 @@ class CollegeAdvisorApplicationTests {
     }
 
     @ParameterizedTest(name = "[full spring] \"{0}\"")
-    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#reactAgentInputs")
+//    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#reactAgentInputs")
+    @MethodSource("com.college_advisor.service.Nodes.ClarifyNode.ClarifyNodeLlmTest#clarifyInputs")
+//    @MethodSource("TODO: build_single_plan inputs")
+//    @MethodSource("TODO: planner inputs")
     void shouldProduceNonEmptyResponse(String input) throws Exception {
         MainState state = graph.invoke(Map.of("userInput", input)).get();
         System.out.println("Q: " + input);
