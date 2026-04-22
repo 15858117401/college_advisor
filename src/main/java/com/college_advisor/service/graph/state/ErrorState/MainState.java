@@ -1,5 +1,7 @@
 package com.college_advisor.service.graph.state.ErrorState;
 
+import com.college_advisor.service.graph.state.PlanContext;
+import com.college_advisor.service.graph.state.ReactContext;
 import org.bsc.langgraph4j.state.AgentState;
 import org.bsc.langgraph4j.state.Channel;
 import org.bsc.langgraph4j.state.Channels;
@@ -17,6 +19,8 @@ public class MainState extends AgentState {
         SCHEMA = new HashMap<>();
         SCHEMA.put("errorContext",  Channels.base(ErrorContext::new));
         SCHEMA.put("nodeHistory",   Channels.appender(ArrayList::new));
+        SCHEMA.put("reactContext",  Channels.base(ReactContext::new));
+        SCHEMA.put("planContext",   Channels.base(PlanContext::new));
     }
 
     public MainState(Map<String, Object> initData) {
@@ -51,5 +55,13 @@ public class MainState extends AgentState {
     /** 便捷方法：所有节点的 route() 用 state.currentError() != null 检查错误，不用改 */
     public ErrorInfo currentError() {
         return errorContext().currentError();
+    }
+
+    public ReactContext reactContext() {
+        return this.<ReactContext>value("reactContext").orElseGet(ReactContext::new);
+    }
+
+    public PlanContext planContext() {
+        return this.<PlanContext>value("planContext").orElseGet(PlanContext::new);
     }
 }
