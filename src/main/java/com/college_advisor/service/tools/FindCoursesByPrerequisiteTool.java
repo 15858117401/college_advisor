@@ -1,6 +1,5 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -8,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class FindCoursesByPrerequisiteTool implements Tool {
+public class FindCoursesByPrerequisiteTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -37,15 +36,14 @@ public class FindCoursesByPrerequisiteTool implements Tool {
         String code = (String) args.get("completed_course_code");
 
         List<Map<String, Object>> rows = jdbc.query(
-            "SELECT course_code, name, prerequisites, difficulty, avg_gpa " +
-            "FROM courses WHERE prerequisites ILIKE '%' || ? || '%' ORDER BY course_code",
+            "SELECT course_code, difficulty, avg_gpa, chunk_text " +
+            "FROM course_chunks WHERE chunk_text ILIKE '%Prerequisites:%' || ? || '%' ORDER BY course_code",
             (rs, i) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("course_code", rs.getString("course_code"));
-                row.put("name", rs.getString("name"));
-                row.put("prerequisites", rs.getString("prerequisites"));
                 row.put("difficulty", rs.getString("difficulty"));
                 row.put("avg_gpa", rs.getBigDecimal("avg_gpa"));
+                row.put("chunk_text", rs.getString("chunk_text"));
                 return row;
             },
             code

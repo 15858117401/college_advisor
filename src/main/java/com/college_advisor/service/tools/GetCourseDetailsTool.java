@@ -1,6 +1,5 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -8,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class GetCourseDetailsTool implements Tool {
+public class GetCourseDetailsTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -36,22 +35,17 @@ public class GetCourseDetailsTool implements Tool {
         String code = (String) args.get("course_code");
 
         List<Map<String, Object>> rows = jdbc.query(
-            "SELECT course_code, name, role, credits, prerequisites, description, " +
-            "       avg_gpa, difficulty, workload_hrs_per_week, assessment_style, attendance_required " +
-            "FROM courses WHERE course_code = ?",
+            "SELECT course_code, role, avg_gpa, difficulty, workload_hrs_per_week, attendance_required, chunk_text " +
+            "FROM course_chunks WHERE course_code = ?",
             (rs, i) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("course_code", rs.getString("course_code"));
-                row.put("name", rs.getString("name"));
                 row.put("role", rs.getString("role"));
-                row.put("credits", rs.getString("credits"));
-                row.put("prerequisites", rs.getString("prerequisites"));
-                row.put("description", rs.getString("description"));
                 row.put("avg_gpa", rs.getBigDecimal("avg_gpa"));
                 row.put("difficulty", rs.getString("difficulty"));
-                row.put("workload_hrs_per_week", rs.getString("workload_hrs_per_week"));
-                row.put("assessment_style", rs.getString("assessment_style"));
+                row.put("workload_hrs_per_week", rs.getInt("workload_hrs_per_week"));
                 row.put("attendance_required", rs.getObject("attendance_required"));
+                row.put("chunk_text", rs.getString("chunk_text"));
                 return row;
             },
             code

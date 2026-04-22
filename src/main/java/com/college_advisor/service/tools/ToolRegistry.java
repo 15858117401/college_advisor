@@ -6,6 +6,14 @@ import java.util.Map;
 
 public class ToolRegistry {
 
+    public interface Tool {
+        String name();
+        String description();
+        Map<String, Object> parametersSchema();
+        String execute(Map<String, Object> args) throws Exception;
+    }
+
+
     private final Map<String, Tool> tools = new LinkedHashMap<>();
 
     public ToolRegistry(List<Tool> toolList) {

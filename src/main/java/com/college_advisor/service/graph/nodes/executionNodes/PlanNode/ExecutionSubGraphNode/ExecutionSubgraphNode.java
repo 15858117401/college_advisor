@@ -13,6 +13,7 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
         return Map.of(
             "results", Map.of("t1", "假结果"),
             "executionStatus", "success",
+            "response", "已为您生成执行计划并完成处理，请查看结果。",
             "nodeHistory", "execution_subgraph"
         );
     }

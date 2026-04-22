@@ -1,7 +1,6 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -10,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 
-public class SearchCoursesTool implements Tool {
+public class SearchCoursesTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final GeminiEmbeddingClient embeddingClient;
@@ -50,17 +49,15 @@ public class SearchCoursesTool implements Tool {
         String vecStr = sj.toString();
 
         List<Map<String, Object>> rows = jdbc.query(
-            "SELECT course_code, name, role, credits, difficulty, avg_gpa, description " +
-            "FROM courses ORDER BY embedding <=> ?::vector LIMIT ?",
+            "SELECT course_code, role, difficulty, avg_gpa, chunk_text " +
+            "FROM course_chunks ORDER BY embedding <=> ?::vector LIMIT ?",
             (rs, i) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("course_code", rs.getString("course_code"));
-                row.put("name", rs.getString("name"));
                 row.put("role", rs.getString("role"));
-                row.put("credits", rs.getString("credits"));
                 row.put("difficulty", rs.getString("difficulty"));
                 row.put("avg_gpa", rs.getBigDecimal("avg_gpa"));
-                row.put("description", rs.getString("description"));
+                row.put("chunk_text", rs.getString("chunk_text"));
                 return row;
             },
             vecStr, limit

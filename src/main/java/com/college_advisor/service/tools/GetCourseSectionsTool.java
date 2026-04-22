@@ -1,6 +1,5 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -8,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class GetCourseSectionsTool implements Tool {
+public class GetCourseSectionsTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();

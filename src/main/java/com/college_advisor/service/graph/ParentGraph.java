@@ -163,7 +163,74 @@ public class ParentGraph {
                 .compile();
     }
 
-    /** 测试用：指定 router 的固定路由决策 */
+    /** 测试用：stub router（固定路由）+ 真实 ReactAgentNode/ReactToolsNode */
+    public static CompiledGraph<MainState> build(String forceRoute,
+                                                  GeminiAgentClient agentClient,
+                                                  ToolRegistry toolRegistry) throws Exception {
+
+        var router      = new RouterNode(forceRoute);
+        var clarify     = new ClarifyNode();
+        var reactAgent  = new ReactAgentNode(agentClient, toolRegistry);
+        var reactTools  = new ReactToolsNode(toolRegistry);
+        var buildSingle = new BuildSinglePlanNode();
+        var planner     = new PlannerNode();
+        var execSub     = new ExecutionSubgraphNode();
+        var errHandler  = new ErrorHandlerNode();
+        var fatalErr    = new FatalErrorNode();
+        var output      = new OutputNode();
+
+        return new StateGraph<>(MainState.SCHEMA, MainState::new)
+                .addNode("router",              node_async(router))
+                .addNode("clarify",             node_async(clarify))
+                .addNode("react_agent",         node_async(reactAgent))
+                .addNode("react_tools",         node_async(reactTools))
+                .addNode("build_single_plan",   node_async(buildSingle))
+                .addNode("planner",             node_async(planner))
+                .addNode("execution_subgraph",  node_async(execSub))
+                .addNode("error_handler",       node_async(errHandler))
+                .addNode("fatal_error",         node_async(fatalErr))
+                .addNode("output",              node_async(output))
+                .addEdge(START, "router")
+                .addConditionalEdges("router", edge_async(router::route),
+                        Map.of("clarify",           "clarify",
+                               "react_agent",        "react_agent",
+                               "build_single_plan",  "build_single_plan",
+                               "planner",            "planner",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("clarify", edge_async(clarify::route),
+                        Map.of("output",        "output",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("react_agent", edge_async(reactAgent::route),
+                        Map.of("output",        "output",
+                               "react_tools",   "react_tools",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("react_tools", edge_async(reactTools::route),
+                        Map.of("react_agent",   "react_agent",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("build_single_plan", edge_async(buildSingle::route),
+                        Map.of("execution_subgraph", "execution_subgraph",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("planner", edge_async(planner::route),
+                        Map.of("execution_subgraph", "execution_subgraph",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("execution_subgraph", edge_async(execSub::route),
+                        Map.of("output",        "output",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("error_handler", edge_async(errHandler::route),
+                        Map.of("router",             "router",
+                               "react_agent",        "react_agent",
+                               "react_tools",        "react_tools",
+                               "build_single_plan",  "build_single_plan",
+                               "planner",            "planner",
+                               "execution_subgraph", "execution_subgraph",
+                               "output",             "output",
+                               "fatal_error",        "fatal_error"))
+                .addEdge("output",      END)
+                .addEdge("fatal_error", END)
+                .compile();
+    }
+
+    /** 测试用：指定 router 的固定路由决策（stub react nodes） */
     public static CompiledGraph<MainState> build(String forceRoute) throws Exception {
 
         var router      = new RouterNode(forceRoute);

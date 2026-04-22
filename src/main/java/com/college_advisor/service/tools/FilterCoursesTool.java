@@ -1,6 +1,5 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -9,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class FilterCoursesTool implements Tool {
+public class FilterCoursesTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -49,7 +48,7 @@ public class FilterCoursesTool implements Tool {
             params.add(args.get("difficulty"));
         }
         if (args.containsKey("max_workload_hrs") && args.get("max_workload_hrs") != null) {
-            conditions.add("workload_hrs_per_week::integer <= ?");
+            conditions.add("workload_hrs_per_week <= ?");
             params.add(((Number) args.get("max_workload_hrs")).intValue());
         }
         if (args.containsKey("min_avg_gpa") && args.get("min_avg_gpa") != null) {
@@ -66,8 +65,8 @@ public class FilterCoursesTool implements Tool {
         }
 
         String where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
-        String sql = "SELECT course_code, name, role, difficulty, avg_gpa, " +
-                     "workload_hrs_per_week, attendance_required FROM courses" + where +
+        String sql = "SELECT course_code, role, difficulty, avg_gpa, " +
+                     "workload_hrs_per_week, attendance_required FROM course_chunks" + where +
                      " ORDER BY avg_gpa DESC NULLS LAST LIMIT 20";
 
         List<Map<String, Object>> rows = jdbc.query(
@@ -75,7 +74,6 @@ public class FilterCoursesTool implements Tool {
             (rs, i) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("course_code", rs.getString("course_code"));
-                row.put("name", rs.getString("name"));
                 row.put("role", rs.getString("role"));
                 row.put("difficulty", rs.getString("difficulty"));
                 row.put("avg_gpa", rs.getBigDecimal("avg_gpa"));

@@ -2,7 +2,7 @@ package com.college_advisor.service.graph.client;
 
 import com.college_advisor.service.graph.state.ConversationMessage;
 import com.college_advisor.service.graph.state.Part;
-import com.college_advisor.service.tools.Tool;
+import com.college_advisor.service.tools.ToolRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -42,7 +42,7 @@ public class GeminiAgentClient {
      * @param tools    list of tools to expose; may be empty or null
      * @return parsed response containing text and/or function call parts
      */
-    public GeminiAgentResponse chat(List<ConversationMessage> messages, List<Tool> tools)
+    public GeminiAgentResponse chat(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools)
             throws Exception {
 
         int toolCount = (tools == null) ? 0 : tools.size();
@@ -74,7 +74,7 @@ public class GeminiAgentClient {
     // Request building
     // -------------------------------------------------------------------------
 
-    private String buildRequestBody(List<ConversationMessage> messages, List<Tool> tools)
+    private String buildRequestBody(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools)
             throws Exception {
 
         ObjectNode root = mapper.createObjectNode();
@@ -100,7 +100,7 @@ public class GeminiAgentClient {
             ObjectNode toolWrapper = mapper.createObjectNode();
             ArrayNode funcDecls    = mapper.createArrayNode();
 
-            for (Tool tool : tools) {
+            for (ToolRegistry.Tool tool : tools) {
                 ObjectNode decl = mapper.createObjectNode();
                 decl.put("name", tool.name());
                 decl.put("description", tool.description());

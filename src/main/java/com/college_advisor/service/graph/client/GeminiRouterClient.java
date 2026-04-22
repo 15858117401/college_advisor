@@ -90,11 +90,7 @@ public class GeminiRouterClient {
 
         ObjectNode genConfig = mapper.createObjectNode();
         genConfig.put("temperature", 0);
-        genConfig.put("maxOutputTokens", 50);
-        // Disable thinking: for a 1-word classification task thinking adds latency and burns tokens
-        ObjectNode thinkingConfig = mapper.createObjectNode();
-        thinkingConfig.put("thinkingBudget", 0);
-        genConfig.set("thinkingConfig", thinkingConfig);
+        genConfig.put("maxOutputTokens", 800);  // CoT reasoning output needs room
         root.set("generationConfig", genConfig);
 
         return mapper.writeValueAsString(root);
@@ -102,41 +98,56 @@ public class GeminiRouterClient {
 
     private String buildPrompt(String userInput) {
         return """
-                You are a query classifier for a college advising system.
-                Classify the following student query into exactly one of these four categories:
-                clarify, react_agent, build_single_plan, composite_task.
+                You route messages for a college-advising assistant (courses, credits, prerequisites, enrollment, sections/CRN, instructors, GPA, graduation requirements, majors). The student message may be in any language.
 
-                Rules:
-                - clarify: ambiguous input, off-topic, or no clear intent (e.g. "帮帮我", "随便", "今天天气怎么样")
-                - react_agent: simple data lookup or calculation requiring 1-2 tool calls
-                  (e.g. "我的GPA是多少", "CS 301 几学分", "如果都拿A GPA会到多少")
-                - build_single_plan: requires sub-agent reasoning chain — course recommendation,
-                  schedule building, GPA projection, single goal needing multi-step planning
-                  (e.g. "帮我推荐下学期选课", "排一下我下学期的课表", "查一下教授Smith怎么样")
-                - composite_task: multiple distinct goals connected by 然后/再/顺便/并且/and then/also
-                  (e.g. "推荐课然后再排课表", "推荐课，顺便查查教授评价", "帮我选课再算算GPA会怎样")
+                Reply with brief reasoning, then a single final line exactly in this form (lowercase label):
+                Category: <clarify|planner|build_single_plan|react_agent>
 
-                When uncertain, prefer the lighter branch: react_agent over build_single_plan.
-                Respond with ONLY the category name, nothing else.
+                Apply rules in order — the first matching rule decides the label:
 
-                Query: "%s"
+                1) clarify — Off-topic for this bot, empty pleasantries, or too underspecified to retrieve anything meaningful (e.g. generic “help me”, “anything is fine”, “I have a question” with no subject, or “look something up for me / I want to study” with no topic). Movie or weather trivia, pure arithmetic riddles unrelated to advising, etc.
+
+                2) planner — Two or more separable high-level advising outcomes in one request, chained or bundled: recommending courses, building/tuning a schedule, judging whether a professor/section is worth taking, drafting a GPA improvement plan, etc. Often signaled by Chinese connectors such as 然后 / 再 / 顺便 / 并且 / 同时, or clearly stacked goals in one sentence.
+                Exception (NOT planner): prerequisite or enrollment-sequence questions where time/order words only describe course progression (“after finishing X, what can I take?”, reverse prerequisite lookup). Treat those as react_agent (step 3).
+
+                3) react_agent — The request can be answered mainly with catalog lookups, filters, search, or light arithmetic, without personalized advising. Includes: attributes of a named course (credits, difficulty, description); prerequisite lists for a course; reverse prerequisites (“what requires course X?”, “after completing X what becomes available?”); objective filters/lists (difficulty, average GPA, attendance requirements, required courses); semantic “are there courses about {topic}?”; meeting times, CRN, who teaches a section; graduation requirement text; definitions; simple “if all grades are A what is GPA?”. Multiple independent factual questions in one message still count here.
+                If the student is only asking for data of these kinds, choose react_agent even if another phrasing could sound like “planning”.
+
+                4) build_single_plan — Exactly one personalized advising thread that goes beyond pure catalog retrieval: help me choose/recommend courses for my situation, build or soften my term schedule, find a subjectively “easy” elective for me, tell me whether a professor is good/worth it, map what I should take to switch majors or hit a personal GPA goal, etc.
+
+                Tie-breakers: bundled multi-outcome advising → planner; objective filters/prerequisite facts → react_agent (step 3 before step 4); subjective recommendation or professor judgment → build_single_plan.
+
+                Query:
+                "%s"
                 """.formatted(userInput);
     }
 
     private String parseRoute(String responseBody) throws Exception {
         JsonNode root = mapper.readTree(responseBody);
-        String text = root
+        String raw = root
                 .path("candidates").get(0)
                 .path("content")
                 .path("parts").get(0)
                 .path("text")
                 .asText("")
-                .strip()
                 .toLowerCase();
 
-        // The model returns "composite_task"; map it to the graph node name "planner"
-        if (text.equals("composite_task")) return "planner";
+        // CoT output looks like "reasoning: ...\ncategory: react_agent"
+        // Extract the value after the last "category:" occurrence
+        String category = raw;
+        int idx = raw.lastIndexOf("category:");
+        if (idx >= 0) {
+            category = raw.substring(idx + "category:".length()).strip();
+            // take only the first word (ignore anything after whitespace/punctuation)
+            category = category.split("[\\s,\\.]")[0].strip();
+        } else {
+            // fallback: model returned bare word — take first token
+            category = raw.strip().split("\\s+")[0];
+        }
 
-        return VALID_ROUTES.contains(text) ? text : "react_agent";
+        // The model returns "composite_task"; map it to the graph node name "planner"
+        if (category.equals("composite_task")) return "planner";
+
+        return VALID_ROUTES.contains(category) ? category : "react_agent";
     }
 }

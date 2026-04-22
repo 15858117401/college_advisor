@@ -1,13 +1,12 @@
-package com.college_advisor.service.tools.impl;
+package com.college_advisor.service.tools;
 
-import com.college_advisor.service.tools.Tool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
 import java.util.Map;
 
-public class GetGraduationRequirementsTool implements Tool {
+public class GetGraduationRequirementsTool implements ToolRegistry.Tool {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -30,14 +29,17 @@ public class GetGraduationRequirementsTool implements Tool {
     }
 
     @Override public String execute(Map<String, Object> args) throws Exception {
-        List<String> rows = jdbc.query(
-            "SELECT requirements_text FROM graduation_requirements WHERE major_code = 'STAT'",
-            (rs, i) -> rs.getString("requirements_text")
+        List<Map<String, Object>> rows = jdbc.query(
+            "SELECT major, requirements_text FROM requirements",
+            (rs, i) -> Map.of(
+                "major", rs.getString("major"),
+                "requirements_text", rs.getString("requirements_text")
+            )
         );
 
         if (rows.isEmpty()) {
-            return mapper.writeValueAsString(Map.of("error", "未找到 STAT 专业毕业要求"));
+            return mapper.writeValueAsString(Map.of("error", "未找到毕业要求"));
         }
-        return mapper.writeValueAsString(Map.of("requirements", rows.get(0)));
+        return mapper.writeValueAsString(Map.of("requirements", rows));
     }
 }

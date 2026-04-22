@@ -119,7 +119,13 @@ public class ReactAgentNode implements NodeAction<MainState> {
         ReactContext ctx = state.reactContext();
         ReactRound current = ctx.currentRound();
 
-        if (current != null && !current.lastFunctionCallParts().isEmpty()) {
+        // round 已成功完成（apply 里标了 success），直接输出
+        if (current == null || "success".equals(current.status())) {
+            return "output";
+        }
+
+        // round 仍 active：有待执行的 function_call → react_tools
+        if (!current.lastFunctionCallParts().isEmpty()) {
             return "react_tools";
         }
         return "output";
