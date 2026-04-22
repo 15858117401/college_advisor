@@ -1,7 +1,9 @@
 package com.college_advisor.service.graph;
 
+import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.nodes.*;
+import com.college_advisor.service.tools.ToolRegistry;
 import com.college_advisor.service.graph.nodes.error.ErrorHandlerNode;
 import com.college_advisor.service.graph.nodes.error.FatalErrorNode;
 import com.college_advisor.service.graph.nodes.executionNodes.PlanNode.BuildSinglePlanNode.BuildSinglePlanNode;
@@ -28,7 +30,76 @@ public class ParentGraph {
         return build("react_agent");
     }
 
-    /** Production mode — uses LLM-based routing via Gemini */
+    /** Production mode — uses LLM-based routing + ReAct execution via Gemini */
+    public static CompiledGraph<MainState> build(
+            GeminiRouterClient routerClient,
+            GeminiAgentClient agentClient,
+            ToolRegistry toolRegistry) throws Exception {
+
+        var router      = new RouterNode(routerClient);
+        var clarify     = new ClarifyNode();
+        var reactAgent  = new ReactAgentNode(agentClient, toolRegistry);
+        var reactTools  = new ReactToolsNode(toolRegistry);
+        var buildSingle = new BuildSinglePlanNode();
+        var planner     = new PlannerNode();
+        var execSub     = new ExecutionSubgraphNode();
+        var errHandler  = new ErrorHandlerNode();
+        var fatalErr    = new FatalErrorNode();
+        var output      = new OutputNode();
+
+        return new StateGraph<>(MainState.SCHEMA, MainState::new)
+                .addNode("router",              node_async(router))
+                .addNode("clarify",             node_async(clarify))
+                .addNode("react_agent",         node_async(reactAgent))
+                .addNode("react_tools",         node_async(reactTools))
+                .addNode("build_single_plan",   node_async(buildSingle))
+                .addNode("planner",             node_async(planner))
+                .addNode("execution_subgraph",  node_async(execSub))
+                .addNode("error_handler",       node_async(errHandler))
+                .addNode("fatal_error",         node_async(fatalErr))
+                .addNode("output",              node_async(output))
+                .addEdge(START, "router")
+                .addConditionalEdges("router", edge_async(router::route),
+                        Map.of("clarify",           "clarify",
+                               "react_agent",        "react_agent",
+                               "build_single_plan",  "build_single_plan",
+                               "planner",            "planner",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("clarify", edge_async(clarify::route),
+                        Map.of("output",        "output",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("react_agent", edge_async(reactAgent::route),
+                        Map.of("output",        "output",
+                               "react_tools",   "react_tools",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("react_tools", edge_async(reactTools::route),
+                        Map.of("react_agent",   "react_agent",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("build_single_plan", edge_async(buildSingle::route),
+                        Map.of("execution_subgraph", "execution_subgraph",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("planner", edge_async(planner::route),
+                        Map.of("execution_subgraph", "execution_subgraph",
+                               "error_handler",      "error_handler"))
+                .addConditionalEdges("execution_subgraph", edge_async(execSub::route),
+                        Map.of("output",        "output",
+                               "error_handler", "error_handler"))
+                .addConditionalEdges("error_handler", edge_async(errHandler::route),
+                        Map.of("router",             "router",
+                               "react_agent",        "react_agent",
+                               "react_tools",        "react_tools",
+                               "build_single_plan",  "build_single_plan",
+                               "planner",            "planner",
+                               "execution_subgraph", "execution_subgraph",
+                               "output",             "output",
+                               "fatal_error",        "fatal_error"))
+                .addEdge("output",      END)
+                .addEdge("fatal_error", END)
+                .compile();
+    }
+
+    /** @deprecated Use {@link #build(GeminiRouterClient, GeminiAgentClient, ToolRegistry)} instead */
+    @Deprecated
     public static CompiledGraph<MainState> build(GeminiRouterClient client) throws Exception {
         var router      = new RouterNode(client);
         var clarify     = new ClarifyNode();
