@@ -7,7 +7,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class CollegeAdvisorApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(CollegeAdvisorApplication.class, args);
+        SpringApplication app = new SpringApplication(CollegeAdvisorApplication.class);
+        app.setAdditionalProfiles("local");
+        app.run(args);
     }
 
 }

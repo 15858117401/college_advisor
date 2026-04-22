@@ -22,6 +22,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Spring context test (requires local profile)
 ./mvnw test -Dtest=CollegeAdvisorApplicationTests
+
+# RAG parser unit tests (no Spring, no network — fast)
+./mvnw test -Dtest=StatMdParserTest
 ```
 
 ## Architecture
@@ -95,6 +98,23 @@ Each node implements `NodeAction<MainState>`:
 `GeminiConfig` (`@Configuration`) reads `google.ai.gemini.api-key` and `google.ai.gemini.model-name`, produces `GeminiRouterClient` and `CompiledGraph<MainState>` beans. `CollegeAdvisorApplicationTests` requires `@ActiveProfiles("local")` to load the API key.
 
 The project depends on both `spring-boot-starter-webflux` and `spring-boot-starter-webmvc` (dual reactive + traditional stack). PostgreSQL driver is on the runtime classpath — a running Postgres instance is required for production but not for skeleton/LLM tests.
+
+### RAG ingestion pipeline (`service/rag/`)
+
+Offline pipeline that parses a course catalog markdown file and stores vector embeddings in PostgreSQL for retrieval.
+
+**Flow:** `stat.md` → `StatMdParser` → `CatalogIngestionService` → `GeminiEmbeddingClient` → Supabase/pgvector
+
+- `StatMdParser` — parses `src/main/resources/stat.md` into `ParsedCatalog` (graduation requirements + `List<CourseDraft>`). Each `CourseDraft` contains metadata and a `List<CourseSectionDraft>` (sections with CRN, meeting times, instructor, GPA/difficulty stats).
+- `GeminiEmbeddingClient` — calls Gemini `embedContent` API (model: `gemini-embedding-001`), returns `float[]` for pgvector storage.
+- `CatalogIngestionService` — orchestrates parsing + embedding + JDBC upsert into three tables: `graduation_requirements`, `courses` (with vector column), `course_sections`.
+
+Run with the `ingest` Spring profile: `./mvnw spring-boot:run -Dspring-boot.run.profiles=ingest`
+
+`StatMdParserTest` — pure unit test, no Spring, no network. Run with:
+```bash
+./mvnw test -Dtest=StatMdParserTest
+```
 
 ### Testing pattern
 
