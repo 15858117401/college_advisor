@@ -1,0 +1,15 @@
+package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
+
+import com.college_advisor.service.graph.state.MainState;
+import org.bsc.langgraph4j.action.NodeAction;
+
+import java.util.Map;
+
+public class SubgraphOutputNode implements NodeAction<MainState> {
+
+    @Override
+    public Map<String, Object> apply(MainState state) throws Exception {
+        System.out.println("[subgraph_output] finalizing execution result");
+        return Map.of("nodeHistory", "subgraph_output");
+    }
+}

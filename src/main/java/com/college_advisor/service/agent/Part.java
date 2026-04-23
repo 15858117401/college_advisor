@@ -1,4 +1,4 @@
-package com.college_advisor.service.graph.state;
+package com.college_advisor.service.agent;
 
 import java.io.Serializable;
 

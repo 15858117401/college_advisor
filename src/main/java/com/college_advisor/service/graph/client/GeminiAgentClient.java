@@ -1,7 +1,7 @@
 package com.college_advisor.service.graph.client;
 
-import com.college_advisor.service.graph.state.ConversationMessage;
-import com.college_advisor.service.graph.state.Part;
+import com.college_advisor.service.agent.ConversationMessage;
+import com.college_advisor.service.agent.Part;
 import com.college_advisor.service.tools.ToolRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,13 +44,18 @@ public class GeminiAgentClient {
      */
     public GeminiAgentResponse chat(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools)
             throws Exception {
+        return chat(messages, tools, null);
+    }
+
+    public GeminiAgentResponse chat(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools,
+                                    String systemInstruction) throws Exception {
 
         int toolCount = (tools == null) ? 0 : tools.size();
         System.out.println("[agent] calling Gemini with " + messages.size()
                 + " messages, " + toolCount + " tools");
 
         String url  = String.format(ENDPOINT_TEMPLATE, modelName, apiKey);
-        String body = buildRequestBody(messages, tools);
+        String body = buildRequestBody(messages, tools, systemInstruction);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -74,10 +79,21 @@ public class GeminiAgentClient {
     // Request building
     // -------------------------------------------------------------------------
 
-    private String buildRequestBody(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools)
-            throws Exception {
+    private String buildRequestBody(List<ConversationMessage> messages, List<ToolRegistry.Tool> tools,
+                                    String systemInstruction) throws Exception {
 
         ObjectNode root = mapper.createObjectNode();
+
+        // systemInstruction (optional)
+        if (systemInstruction != null && !systemInstruction.isBlank()) {
+            ObjectNode sysNode  = mapper.createObjectNode();
+            ObjectNode sysPart  = mapper.createObjectNode();
+            ArrayNode  sysParts = mapper.createArrayNode();
+            sysPart.put("text", systemInstruction);
+            sysParts.add(sysPart);
+            sysNode.set("parts", sysParts);
+            root.set("systemInstruction", sysNode);
+        }
 
         // contents
         ArrayNode contents = mapper.createArrayNode();

@@ -20,17 +20,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Live LLM routing tests (hits Gemini API, ~15s)
 ./mvnw test -Dtest=RouterLlmTest
 
-# ReAct loop integration test (hits Gemini API + Supabase DB, slow)
-./mvnw test -Dtest=ReactAgentMockedRouterTest
+# SimpleTask integration test (hits Gemini API + Supabase DB, slow)
+./mvnw test -Dtest=SimpleTaskMockedRouterTest
 
-# ReAct LLM test (hits Gemini API, no DB)
-./mvnw test -Dtest=ReactAgentLlmTest
+# SimpleTask LLM test (hits Gemini API, no DB)
+./mvnw test -Dtest=SimpleTaskLlmTest
 
 # Spring context test (requires local profile)
 ./mvnw test -Dtest=CollegeAdvisorApplicationTests
 
 # RAG parser unit tests (no Spring, no network — fast)
 ./mvnw test -Dtest=StatMdParserTest
+
+# Plan generation LLM test (hits Gemini API, no DB)
+./mvnw test -Dtest=BuildSinglePlanLlmTest
+
+# Clarify node LLM tests (hits Gemini API)
+./mvnw test -Dtest=ClarifyLlmTest
+./mvnw test -Dtest=ClarifyNodeLlmTest
 ```
 
 ## Architecture
@@ -39,22 +46,23 @@ Spring Boot 4.0.5 (Java 17) multi-agent college advising system using **langgrap
 
 ### Graph (`service/graph/`)
 
-`ParentGraph.java` compiles a `StateGraph<MainState>` with four `build()` overloads:
+`ParentGraph.java` compiles a `StateGraph<MainState>` with five `build()` overloads:
 
 | Overload | Usage |
 |----------|-------|
-| `build()` | defaults to `build("react_agent")` |
+| `build()` | defaults to `build("simple_task")` |
 | `build(GeminiRouterClient, GeminiAgentClient, ToolRegistry)` | production — LLM routing + full ReAct |
+| `build(GeminiRouterClient, GeminiAgentClient)` | plan-only — real LLM routing + plan generation (SingleTaskNode/MultiTaskNode), stub ExecutionSubgraph (no DB needed) |
 | `build(String forceRoute, GeminiAgentClient, ToolRegistry)` | integration testing — stub router, real ReAct |
 | `build(String forceRoute)` | skeleton testing — stub router, stub nodes |
-| `build(GeminiRouterClient)` | **@Deprecated** — stub ReAct nodes |
+| `build(GeminiRouterClient)` | **@Deprecated** — stub nodes |
 
 Every request enters `router`, which calls Gemini to classify intent, then branches:
 
 | Route | Node(s) | When |
 |-------|---------|------|
 | `clarify` | ClarifyNode → output | Ambiguous input |
-| `react_agent` | ReactAgentNode ⇄ ReactToolsNode | Simple lookup/calculation |
+| `simple_task` | SimpleTaskNode → output | Simple lookup/calculation |
 | `build_single_plan` | BuildSinglePlanNode → execution_subgraph | Single sub-agent task |
 | `planner` | PlannerNode → execution_subgraph | Multi-task composite |
 
@@ -63,21 +71,34 @@ Error path: any node sets `currentError` in state → `ErrorHandlerNode` → ret
 Nodes are grouped by responsibility under `service/graph/nodes/`:
 - `routerNode/` — RouterNode (implemented)
 - `error/` — ErrorHandlerNode, FatalErrorNode (implemented)
-- `executionNodes/ReactNode/` — ReactAgentNode, ReactToolsNode (implemented)
-- `executionNodes/ClarifyNode/` — ClarifyNode (stub)
-- `executionNodes/PlanNode/` — BuildSinglePlanNode, PlannerNode, ExecutionSubgraphNode (stubs)
+- `executionNodes/SimpleTaskNode/` — SimpleTaskNode (implemented; thin wrapper around ReactAgent)
+- `executionNodes/ClarifyNode/` — ClarifyNode (implemented)
+- `executionNodes/PlanNode/` — SingleTaskNode, MultiTaskNode (implemented), ExecutionSubgraphNode (implemented; delegates to ExecutionSubgraph)
+- `executionNodes/SubAgentNodes/` — DispatcherNode (implemented), RecommenderNode, SchedulerNode, CoursePlannerNode (implemented with ReactAgent), SubgraphOutputNode (stub)
+- `executionNodes/ExecutionSubgraph.java` — compiles the sub-agent subgraph
 - `OutputNode.java` — at nodes root
 
-### ReAct Loop (`ReactAgentNode` ↔ `ReactToolsNode`)
+### ReAct Agent (`service/agent/`)
 
-`ReactAgentNode` drives a multi-turn Gemini conversation via `GeminiAgentClient.chat()`. It manages three entry cases per round:
-- **First entry** — creates a new `ReactRound` with the user message
-- **Retry after failure** — creates a new round with a failure-aware retry message
-- **Tool loop continuation** — reuses the current active round
+`ReactAgent` is a standalone service that manages the full ReAct loop internally. Conversation history is kept as local variables — no state spillover. `SimpleTaskNode` is a thin wrapper that calls `reactAgent.run(userInput, tools, systemPrompt)` and writes the result to `response`.
 
-`MAX_TOOL_CALLS = 8` per invocation; exceeding it returns a graceful fallback.
+`MAX_TOOL_CALLS = 8` per invocation; exceeding it returns a graceful fallback. The loop: chat → if text response → return; else execute all function_calls → append tool results → repeat.
 
-`ReactToolsNode` executes all `function_call` parts from the latest model message, packs results into a `user` role `ConversationMessage`, and loops back to `react_agent`.
+`ConversationMessage` and `Part` live in `service/agent/` (not in state). `Part` is a record with `type` (`text`, `thought`, `function_call`, `function_response`), `name`, and `content`. `PromptLoader` loads system prompts from classpath resources.
+
+### ExecutionSubgraph (`service/graph/nodes/executionNodes/ExecutionSubgraph`)
+
+A separate compiled subgraph for multi-step planning routes. Wiring forms a dispatch loop:
+
+```
+START → dispatcher → {recommender | scheduler | course_planner}
+                           ↓ (all tasks done)          ↓ (more tasks remain)
+                      subgraph_output ←──────── dispatcher (loop)
+                           ↓
+                          END
+```
+
+`DispatcherNode.apply()` picks the next ready task (whose `dependsOn` are all in `completedTaskIds`) and writes it to `currentTaskId`. Each sub-agent node runs `ReactAgent` on the task's `goal`, then appends `taskId` to `completedTaskIds` and routes back to `dispatcher` if tasks remain, or to `subgraph_output` when all tasks are done. `ExecutionSubgraphNode` invokes the subgraph with `{userInput, plan}` as initial state and reads `response` from the result.
 
 ### Tools (`service/tools/`)
 
@@ -104,12 +125,13 @@ Six tools registered in `ToolRegistry`:
 |-------|---------|------|
 | `errorContext` | `base` | `ErrorContext` |
 | `nodeHistory` | `appender` | `List<String>` |
+| `completedTaskIds` | `appender` | `List<String>` |
 
-Dynamic fields (written by nodes, no channel registration): `userInput`, `routeDecision`, `response`, `executionStatus`, `plan`, `reactContext`.
+Dynamic fields (written by nodes, no channel registration): `userInput`, `routeDecision`, `response`, `plan`, `currentTaskId`.
+
+`Plan` is a record `Plan(List<PlanTask> tasks)` with a `Plan.fromJson(String, ObjectMapper)` helper that strips markdown fences. `PlanTask` is a record with fields: `id`, `taskType` (`recommender` | `scheduler` | `course_planner`), `goal`, `constraints` (List), `dependsOn` (List). Both implement `Serializable`.
 
 **Important:** Any custom object stored in state must implement `java.io.Serializable`.
-
-`ReactContext` holds a `List<ReactRound>` and tracks `totalToolCalls`. `ReactRound` holds a `List<ConversationMessage>` and a `status` (`active`/`success`/`failed`). `ConversationMessage` wraps role + `List<Part>`. `Part` is a record with `type` (`text`, `thought`, `function_call`, `function_response`), `name`, and `content`.
 
 `ErrorContext` contains:
 - `currentError: ErrorInfo` — which node failed, error type/message, retryable flag
@@ -130,7 +152,7 @@ Nodes with dual constructors: no-arg for skeleton/test (null clients), full-arg 
 - `RouterNode(String fixedRoute)` — stub, used by tests
 - `RouterNode(GeminiRouterClient)` — production, calls Gemini with `temperature=0`, `thinkingBudget=0`, `maxOutputTokens=50`
 
-Returns one of: `clarify`, `react_agent`, `build_single_plan`, `planner`. The model reasons through 4 steps (clarify → composite_task → build_single_plan → react_agent) and outputs `Category: <value>` on the last line; `parseRoute` extracts the last `category:` occurrence. `composite_task` is mapped to the graph node name `planner`. Falls back to `react_agent` silently on any API error.
+Returns one of: `clarify`, `simple_task`, `build_single_plan`, `planner`. The model reasons through 4 steps (clarify → composite_task → build_single_plan → simple_task) and outputs `Category: <value>` on the last line; `parseRoute` extracts the last `category:` occurrence. `composite_task` is mapped to the graph node name `planner`. Falls back to `simple_task` silently on any API error.
 
 ### Spring wiring
 
@@ -164,7 +186,9 @@ Run with `./mvnw exec:java -Dexec.mainClass=com.college_advisor.ingest.RagIngest
 ### Testing pattern
 
 - `GraphSkeletonTest` — no Spring, no network; calls `ParentGraph.build(forceRoute)` with stub nodes. Use this first for any new node logic.
-- `ReactAgentMockedRouterTest` — no Spring; uses `ParentGraph.build(forceRoute, agentClient, toolRegistry)` with real Gemini + real Supabase DB. Tests the full ReAct tool loop.
-- `ReactAgentLlmTest` — no Spring; uses `ParentGraph.build(routerClient, agentClient, toolRegistry)` with real Gemini router + real Supabase DB. Full pipeline, no stub. Test inputs shared from `RouterLlmTest#reactAgentInputs`.
+- `SimpleTaskMockedRouterTest` — no Spring; uses `ParentGraph.build(forceRoute, agentClient, toolRegistry)` with real Gemini + real Supabase DB. Tests the full ReAct tool loop via SimpleTaskNode.
+- `SimpleTaskLlmTest` — no Spring; uses `ParentGraph.build(routerClient, agentClient, toolRegistry)` with real Gemini router + real Supabase DB. Full pipeline, no stub.
 - `RouterLlmTest` — no Spring; instantiates `GeminiRouterClient` from properties, tests only classification.
+- `BuildSinglePlanLlmTest` — no Spring, no DB; uses `ParentGraph.build(routerClient, agentClient)` to test SingleTaskNode plan generation.
+- `ClarifyLlmTest` / `ClarifyNodeLlmTest` — no Spring; tests ClarifyNode LLM behavior directly.
 - `CollegeAdvisorApplicationTests` — full Spring context, requires `@ActiveProfiles("local")` and a running DB.

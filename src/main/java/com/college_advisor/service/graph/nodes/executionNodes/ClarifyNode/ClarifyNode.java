@@ -1,8 +1,8 @@
 package com.college_advisor.service.graph.nodes.executionNodes.ClarifyNode;
 
 import com.college_advisor.service.graph.client.GeminiAgentClient;
-import com.college_advisor.service.graph.state.ConversationMessage;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.agent.ConversationMessage;
+import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;

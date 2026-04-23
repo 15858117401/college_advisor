@@ -1,16 +1,17 @@
-package com.college_advisor.service.Nodes.ReactNode;
+package com.college_advisor.service.Nodes.SimpleTaskNode;
 
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.client.GeminiAgentClient;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
-import com.college_advisor.service.tools.ToolRegistry;
 import com.college_advisor.service.tools.FilterCoursesTool;
 import com.college_advisor.service.tools.FindCoursesByPrerequisiteTool;
 import com.college_advisor.service.tools.GetCourseDetailsTool;
 import com.college_advisor.service.tools.GetCourseSectionsTool;
 import com.college_advisor.service.tools.GetGraduationRequirementsTool;
 import com.college_advisor.service.tools.SearchCoursesTool;
+import com.college_advisor.service.tools.ToolRegistry;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.bsc.langgraph4j.CompiledGraph;
@@ -29,12 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 跳过 Router（强制路由到 react_agent），直接测试 ReAct 循环。
- * 使用真实 GeminiAgentClient + 真实 ToolRegistry（连 Supabase DB）。
+ * 全链路测试：真实 Router → simple_task → ReAct 循环（真实 tools）。
+ * 测试用例直接复用 RouterLlmTest.reactAgentInputs()，两者保持同步。
  *
- * 运行：./mvnw test -Dtest=ReactAgentMockedRouterTest
+ * 运行：./mvnw test -Dtest=SimpleTaskLlmTest
  */
-class ReactAgentMockedRouterTest {
+class SimpleTaskLlmTest {
 
     private static HikariDataSource dataSource;
     private static CompiledGraph<MainState> graph;
@@ -42,7 +43,7 @@ class ReactAgentMockedRouterTest {
     @BeforeAll
     static void setUp() throws Exception {
         Properties props = new Properties();
-        try (InputStream in = ReactAgentMockedRouterTest.class.getClassLoader()
+        try (InputStream in = SimpleTaskLlmTest.class.getClassLoader()
                 .getResourceAsStream("application-local.properties")) {
             props.load(in);
         }
@@ -69,10 +70,10 @@ class ReactAgentMockedRouterTest {
                 new GetGraduationRequirementsTool(jdbc)
         ));
 
-        GeminiAgentClient agentClient = new GeminiAgentClient(apiKey, modelName);
-
-        // 强制路由到 react_agent，跳过 LLM router
-        graph = ParentGraph.build("react_agent", agentClient, toolRegistry);
+        graph = ParentGraph.build(
+                new GeminiRouterClient(apiKey, modelName),
+                new GeminiAgentClient(apiKey, modelName),
+                toolRegistry);
     }
 
     @AfterAll
@@ -81,17 +82,18 @@ class ReactAgentMockedRouterTest {
     }
 
     private MainState ask(String userInput) throws Exception {
-        return graph.invoke(Map.of("userInput", userInput)).get();
+        MainState state = graph.invoke(Map.of("userInput", userInput)).get();
+        System.out.println("Q: " + userInput);
+        System.out.println("A: " + state.response());
+        System.out.println("---");
+        return state;
     }
 
-    @ParameterizedTest(name = "[react_agent] \"{0}\"")
-    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#reactAgentInputs")
+    @ParameterizedTest(name = "[full pipeline] \"{0}\"")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#simpleTaskInputs")
     void shouldProduceNonEmptyResponse(String input) throws Exception {
         MainState state = ask(input);
         assertNotNull(state.response(), "response 不应为 null");
         assertFalse(state.response().isBlank(), "response 不应为空");
-        System.out.println("Q: " + input);
-        System.out.println("A: " + state.response());
-        System.out.println("---");
     }
 }

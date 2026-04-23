@@ -1,7 +1,7 @@
 package com.college_advisor.service.graph.nodes.routerNode;
 
 import com.college_advisor.service.graph.client.GeminiRouterClient;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.Map;
@@ -16,7 +16,7 @@ public class RouterNode implements NodeAction<MainState> {
 
     /** Default stub constructor — preserves existing no-arg behaviour */
     public RouterNode() {
-        this("react_agent");
+        this("simple_task");
     }
 
     /** Stub constructor — used by tests via ParentGraph.build(String forceRoute) */

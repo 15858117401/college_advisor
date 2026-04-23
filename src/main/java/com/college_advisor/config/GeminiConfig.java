@@ -3,7 +3,7 @@ package com.college_advisor.config;
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
 import com.college_advisor.service.tools.ToolRegistry;
 import com.college_advisor.service.tools.FilterCoursesTool;

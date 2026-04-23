@@ -2,7 +2,7 @@ package com.college_advisor.service.graph.nodes.error;
 
 import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
 import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.HashMap;

@@ -19,7 +19,7 @@ public class Main {
 
         var graph = ParentGraph.build();
 
-        System.out.println("=== 测试 1: react_agent 路径（默认）===");
+        System.out.println("=== 测试 1: simple_task 路径（默认）===");
         graph.invoke(Map.of(
                 "userInput", "帮我选课",
                 "messages",  List.of()

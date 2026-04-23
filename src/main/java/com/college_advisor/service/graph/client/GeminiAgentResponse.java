@@ -1,6 +1,6 @@
 package com.college_advisor.service.graph.client;
 
-import com.college_advisor.service.graph.state.Part;
+import com.college_advisor.service.agent.Part;
 
 import java.util.List;
 

@@ -1,7 +1,7 @@
-package com.college_advisor.service.graph.state.ErrorState;
+package com.college_advisor.service.graph.state;
 
-import com.college_advisor.service.graph.state.PlanContext;
-import com.college_advisor.service.graph.state.ReactContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import org.bsc.langgraph4j.state.AgentState;
 import org.bsc.langgraph4j.state.Channel;
 import org.bsc.langgraph4j.state.Channels;
@@ -17,10 +17,9 @@ public class MainState extends AgentState {
 
     static {
         SCHEMA = new HashMap<>();
-        SCHEMA.put("errorContext",  Channels.base(ErrorContext::new));
-        SCHEMA.put("nodeHistory",   Channels.appender(ArrayList::new));
-        SCHEMA.put("reactContext",  Channels.base(ReactContext::new));
-        SCHEMA.put("planContext",   Channels.base(PlanContext::new));
+        SCHEMA.put("errorContext",      Channels.base(ErrorContext::new));
+        SCHEMA.put("nodeHistory",       Channels.appender(ArrayList::new));
+        SCHEMA.put("completedTaskIds",  Channels.appender(ArrayList::new));
     }
 
     public MainState(Map<String, Object> initData) {
@@ -37,15 +36,24 @@ public class MainState extends AgentState {
     }
 
     public String routeDecision() {
-        return this.<String>value("routeDecision").orElse("react_agent");
-    }
-
-    public String executionStatus() {
-        return this.<String>value("executionStatus").orElse("");
+        return this.<String>value("routeDecision").orElse("simple_task");
     }
 
     public String userInput() {
         return this.<String>value("userInput").orElse("");
+    }
+
+    public Plan plan() {
+        return this.<Plan>value("plan").orElseGet(() -> new Plan(List.of()));
+    }
+
+    public String currentTaskId() {
+        return this.<String>value("currentTaskId").orElse("");
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> completedTaskIds() {
+        return this.<List<String>>value("completedTaskIds").orElseGet(ArrayList::new);
     }
 
     public ErrorContext errorContext() {
@@ -57,11 +65,4 @@ public class MainState extends AgentState {
         return errorContext().currentError();
     }
 
-    public ReactContext reactContext() {
-        return this.<ReactContext>value("reactContext").orElseGet(ReactContext::new);
-    }
-
-    public PlanContext planContext() {
-        return this.<PlanContext>value("planContext").orElseGet(PlanContext::new);
-    }
 }

@@ -1,24 +1,43 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.ExecutionSubGraphNode;
 
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.agent.ReactAgent;
+import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
+import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.tools.ToolRegistry;
+import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.Map;
 
 public class ExecutionSubgraphNode implements NodeAction<MainState> {
 
+    private final CompiledGraph<MainState> subgraph;
+
+    /** Skeleton / test mode. */
+    public ExecutionSubgraphNode() throws Exception {
+        this.subgraph = ExecutionSubgraph.build();
+    }
+
+    /** Production mode. */
+    public ExecutionSubgraphNode(ReactAgent reactAgent, ToolRegistry toolRegistry) throws Exception {
+        this.subgraph = ExecutionSubgraph.build(reactAgent, toolRegistry);
+    }
+
     @Override
     public Map<String, Object> apply(MainState state) throws Exception {
-        System.out.println("[execution_subgraph] executing (stub)");
+        System.out.println("[execution_subgraph] executing");
+        MainState result = subgraph.invoke(
+                Map.of("userInput", state.userInput(),
+                       "plan",      state.plan())
+        ).get();
         return Map.of(
-            "results", Map.of("t1", "假结果"),
-            "executionStatus", "success",
-            "response", "已为您生成执行计划并完成处理，请查看结果。",
-            "nodeHistory", "execution_subgraph"
+                "response",    result.response(),
+                "nodeHistory", "execution_subgraph"
         );
     }
 
     public String route(MainState state) throws Exception {
-        return "failed".equals(state.executionStatus()) ? "error_handler" : "output";
+        if (state.currentError() != null) return "error_handler";
+        return "output";
     }
 }

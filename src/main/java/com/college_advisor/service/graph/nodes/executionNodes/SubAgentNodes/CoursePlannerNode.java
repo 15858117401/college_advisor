@@ -1,0 +1,78 @@
+package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
+
+import com.college_advisor.service.agent.ReactAgent;
+import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.PlanTask;
+import com.college_advisor.service.tools.ToolRegistry;
+import org.bsc.langgraph4j.action.NodeAction;
+
+import java.util.List;
+import java.util.Map;
+
+public class CoursePlannerNode implements NodeAction<MainState> {
+
+    private static final String SYSTEM_PROMPT = """
+            You are a degree planning specialist for a statistics department.
+            Based on the student's goal and constraints, retrieve graduation requirements and course
+            prerequisites, then create a semester-by-semester course plan that satisfies all requirements.
+            Present the plan clearly, noting prerequisite ordering and estimated workload per semester.
+            """;
+
+    private final ReactAgent reactAgent;
+    private final ToolRegistry toolRegistry;
+
+    public CoursePlannerNode(ReactAgent reactAgent, ToolRegistry toolRegistry) {
+        this.reactAgent   = reactAgent;
+        this.toolRegistry = toolRegistry;
+    }
+
+    public CoursePlannerNode() {
+        this(null, null);
+    }
+
+    @Override
+    public Map<String, Object> apply(MainState state) throws Exception {
+        System.out.println("[course_planner] executing");
+
+        String taskId = state.currentTaskId();
+
+        if (reactAgent == null) {
+            return Map.of(
+                    "response",         "（stub）学期课程计划结果占位。",
+                    "completedTaskIds", taskId,
+                    "nodeHistory",      "course_planner"
+            );
+        }
+
+        PlanTask task = findTask(state, taskId);
+        String prompt = buildPrompt(task);
+        String result = reactAgent.run(task.goal(), toolRegistry.all(), prompt);
+
+        return Map.of(
+                "response",         result,
+                "completedTaskIds", taskId,
+                "nodeHistory",      "course_planner"
+        );
+    }
+
+    public String route(MainState state) throws Exception {
+        return allTasksDone(state) ? "subgraph_output" : "dispatcher";
+    }
+
+    private PlanTask findTask(MainState state, String taskId) {
+        return state.plan().tasks().stream()
+                .filter(t -> t.id().equals(taskId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Task not found: " + taskId));
+    }
+
+    private String buildPrompt(PlanTask task) {
+        if (task.constraints().isEmpty()) return SYSTEM_PROMPT;
+        return SYSTEM_PROMPT + "\nConstraints: " + String.join("; ", task.constraints());
+    }
+
+    private boolean allTasksDone(MainState state) {
+        List<String> completed = state.completedTaskIds();
+        return state.plan().tasks().stream().allMatch(t -> completed.contains(t.id()));
+    }
+}

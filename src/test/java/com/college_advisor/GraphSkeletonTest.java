@@ -1,7 +1,7 @@
 package com.college_advisor;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -20,20 +20,20 @@ class GraphSkeletonTest {
 
     @Test
     void test_reactAgent_path() throws Exception {
-        MainState state = run("react_agent");
-        assertTrue(state.response().contains("react_agent"), "response 应来自 react_agent");
+        MainState state = run("simple_task");
+        assertTrue(state.response().contains("simple_task"), "response 应来自 simple_task");
     }
 
     @Test
     void test_planner_path() throws Exception {
         MainState state = run("planner");
-        assertEquals("success", state.executionStatus(), "执行状态应为 success");
+        assertFalse(state.response().isBlank(), "planner 应该有 response");
     }
 
     @Test
     void test_buildSinglePlan_path() throws Exception {
         MainState state = run("build_single_plan");
-        assertEquals("success", state.executionStatus(), "执行状态应为 success");
+        assertFalse(state.response().isBlank(), "build_single_plan 应该有 response");
     }
 
     @Test

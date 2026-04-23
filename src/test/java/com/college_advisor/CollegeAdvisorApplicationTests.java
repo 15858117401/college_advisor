@@ -1,6 +1,6 @@
 package com.college_advisor;
 
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,8 +26,8 @@ class CollegeAdvisorApplicationTests {
     }
 
     @ParameterizedTest(name = "[full spring] \"{0}\"")
-//    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#reactAgentInputs")
-    @MethodSource("com.college_advisor.service.Nodes.ClarifyNode.ClarifyNodeLlmTest#clarifyInputs")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#simpleTaskInputs")
+//    @MethodSource("com.college_advisor.service.Nodes.ClarifyNode.ClarifyNodeLlmTest#clarifyInputs")
 //    @MethodSource("TODO: build_single_plan inputs")
 //    @MethodSource("TODO: planner inputs")
     void shouldProduceNonEmptyResponse(String input) throws Exception {

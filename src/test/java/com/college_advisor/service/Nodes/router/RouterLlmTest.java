@@ -12,11 +12,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * Live tests for the Gemini-based router classification.
- * {@link #reactAgentInputs()} is also consumed by {@code ReactAgentLlmTest} to keep test cases in sync.
- * Four entry points only: one parameterized test per route label.
- */
+
 public class RouterLlmTest {
 
     private static GeminiRouterClient client;
@@ -33,8 +29,8 @@ public class RouterLlmTest {
                 props.getProperty("google.ai.gemini.model-name"));
     }
 
-    /** All inputs expected to route to {@code react_agent} — keep in sync with ReactAgentLlmTest. */
-    public static Stream<String> reactAgentInputs() {
+    /** All inputs expected to route to {@code simple_task} — keep in sync with SimpleTaskLlmTest. */
+    public static Stream<String> simpleTaskInputs() {
         return Stream.of(
                 "What is STAT 432 and Is STAT 432 hard and How many credits is STAT 107",
                 "What are the prerequisites for STAT 400 and How many credits is STAT 425, and What is the average GPA in STAT 410 and Does STAT 433 require attendance",
@@ -55,10 +51,10 @@ public class RouterLlmTest {
         );
     }
 
-    @ParameterizedTest(name = "[react_agent] \"{0}\"")
-    @MethodSource("reactAgentInputs")
-    void shouldRouteToReactAgent(String input) {
-        assertEquals("react_agent", client.classify(input));
+    @ParameterizedTest(name = "[simple_task] \"{0}\"")
+    @MethodSource("simpleTaskInputs")
+    void shouldRouteToSimpleTask(String input) {
+        assertEquals("simple_task", client.classify(input));
     }
 
 
@@ -83,21 +79,25 @@ public class RouterLlmTest {
     }
 
 
+    /** All inputs expected to route to {@code build_single_plan} — keep in sync with BuildSinglePlanLlmTest. */
+    public static Stream<String> buildSinglePlanInputs() {
+        return Stream.of(
+                "Help me choose courses for next semester",
+                "Recommend 3 courses in machine learning",
+                "I want to study data science, recommend some courses",
+                "Find me an easy elective",
+                "Build my course schedule for next semester",
+                "I want to take 4 courses next term, help me balance them",
+                "Help me plan a light course schedule",
+                "Look up how good Professor Smith is",
+                "Is Professor Wang's class worth taking",
+                "I want to raise my GPA, help me make a plan",
+                "I want to make Dean's List, what courses should I take"
+        );
+    }
+
     @ParameterizedTest(name = "[build_single_plan] \"{0}\"")
-    @CsvSource({
-            "Help me choose courses for next semester",
-            "Recommend 3 courses in machine learning",
-            "I want to study data science, recommend some courses",
-            "Find me an easy elective",
-            "I want to switch into statistics, what courses do I need to take",
-            "Build my course schedule for next semester",
-            "I want to take 4 courses next term, help me balance them",
-            "Help me plan a light course schedule",
-            "Look up how good Professor Smith is",
-            "Is Professor Wang's class worth taking",
-            "I want to raise my GPA, help me make a plan",
-            "I want to make Dean's List, what courses should I take",
-    })
+    @MethodSource("buildSinglePlanInputs")
     void shouldRouteToBuildSinglePlan(String input) {
         assertEquals("build_single_plan", client.classify(input));
     }

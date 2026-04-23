@@ -1,6 +1,6 @@
 package com.college_advisor.service.graph.nodes;
 
-import com.college_advisor.service.graph.state.ErrorState.MainState;
+import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.Map;

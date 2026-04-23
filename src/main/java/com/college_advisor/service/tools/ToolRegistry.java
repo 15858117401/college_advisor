@@ -33,6 +33,16 @@ public class ToolRegistry {
     }
 
     /**
+     * 返回一个新的 ToolRegistry，包含当前所有 base tools + 额外 tools。
+     * 用于 sub-agents 在 base 之上叠加自己的专属工具。
+     */
+    public ToolRegistry plus(List<Tool> extraTools) {
+        List<Tool> merged = new java.util.ArrayList<>(tools.values());
+        merged.addAll(extraTools);
+        return new ToolRegistry(merged);
+    }
+
+    /**
      * 生成 Gemini function declarations 列表，直接放入请求的 tools[0].functionDeclarations。
      */
     public List<Map<String, Object>> toFunctionDeclarations() {
