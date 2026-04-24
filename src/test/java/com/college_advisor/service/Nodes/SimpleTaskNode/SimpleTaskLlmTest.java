@@ -6,11 +6,15 @@ import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
 import com.college_advisor.service.tools.FilterCoursesTool;
+import com.college_advisor.service.tools.FindCoursesByInstructorTool;
 import com.college_advisor.service.tools.FindCoursesByPrerequisiteTool;
 import com.college_advisor.service.tools.GetCourseDetailsTool;
 import com.college_advisor.service.tools.GetCourseSectionsTool;
 import com.college_advisor.service.tools.GetGraduationRequirementsTool;
 import com.college_advisor.service.tools.SearchCoursesTool;
+import com.college_advisor.service.tools.SearchRateMyProfessorTool;
+import com.college_advisor.service.tools.SearchRedditTool;
+import com.college_advisor.service.tools.TavilyClient;
 import com.college_advisor.service.tools.ToolRegistry;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -51,6 +55,7 @@ class SimpleTaskLlmTest {
         String apiKey         = props.getProperty("google.ai.gemini.api-key");
         String modelName      = props.getProperty("google.ai.gemini.model-name");
         String embeddingModel = props.getProperty("google.ai.gemini.embedding-model-name");
+        String tavilyApiKey   = props.getProperty("tavily.api-key");
 
         HikariConfig hikari = new HikariConfig();
         hikari.setJdbcUrl(props.getProperty("spring.datasource.url"));
@@ -61,13 +66,17 @@ class SimpleTaskLlmTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(apiKey, embeddingModel, 768);
 
+        TavilyClient tavily = new TavilyClient(tavilyApiKey);
         ToolRegistry toolRegistry = new ToolRegistry(List.of(
                 new SearchCoursesTool(jdbc, embeddingClient),
                 new GetCourseDetailsTool(jdbc),
                 new FilterCoursesTool(jdbc),
                 new FindCoursesByPrerequisiteTool(jdbc),
                 new GetCourseSectionsTool(jdbc),
-                new GetGraduationRequirementsTool(jdbc)
+                new GetGraduationRequirementsTool(jdbc),
+                new FindCoursesByInstructorTool(jdbc),
+                new SearchRedditTool(tavily),
+                new SearchRateMyProfessorTool(tavily)
         ));
 
         graph = ParentGraph.build(

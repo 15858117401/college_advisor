@@ -97,29 +97,76 @@ public class GeminiRouterClient {
     }
 
     private String buildPrompt(String userInput) {
-        return """
-                You route messages for a college-advising assistant (courses, credits, prerequisites, enrollment, sections/CRN, instructors, GPA, graduation requirements, majors). The student message may be in any language.
+        String rules = """
+                You are a router for a STAT-major advising assistant at UIUC.
+                No conversation history — evaluate each message in isolation.
+                The student message may be in any language.
 
-                Reply with brief reasoning, then a single final line exactly in this form (lowercase label):
-                Category: <clarify|planner|build_single_plan|simple_task>
+                Think step by step, then write exactly one final line:
+                Category: <clarify|simple_task|build_single_plan|planner>
 
-                Apply rules in order — the first matching rule decides the label:
+                ════════════════════════════════════════════════════
+                ROUTE DEFINITIONS  (check in order; first match wins)
+                ════════════════════════════════════════════════════
 
-                1) clarify — Off-topic for this bot, empty pleasantries, or too underspecified to retrieve anything meaningful (e.g. generic “help me”, “anything is fine”, “I have a question” with no subject, or “look something up for me / I want to study” with no topic). Movie or weather trivia, pure arithmetic riddles unrelated to advising, etc.
+                1. clarify
+                   Purpose : Ask for more info before acting.
+                   Use when :
+                     • Off-topic, empty, or nonsense (greetings, trivia, arithmetic)
+                     • Too vague to retrieve anything ("help me", "I have a question")
+                     • Personalized request with MISSING critical context:
+                         - No completed courses → "What should I take next?"
+                         - No year/goal → "Recommend me courses" / "Build my schedule"
+                         - GPA target but no current GPA or credit count given
+                   Do NOT use if the question is answerable from the course catalog
+                              without knowing who the student is.
 
-                2) planner — Two or more separable high-level advising outcomes in one request, chained or bundled: recommending courses, building/tuning a schedule, judging whether a professor/section is worth taking, drafting a GPA improvement plan, etc. Often signaled by Chinese connectors such as 然后 / 再 / 顺便 / 并且 / 同时, or clearly stacked goals in one sentence.
-                Exception (NOT planner): prerequisite or enrollment-sequence questions where time/order words only describe course progression (“after finishing X, what can I take?”, reverse prerequisite lookup). Treat those as simple_task (step 3).
+                2. simple_task
+                   Purpose : Look up data from the course catalog — no plan generated.
+                   Use when :
+                     • Course info  (credits, difficulty, avg GPA, workload, attendance)
+                     • Prerequisite lookup — forward ("need before X") or reverse ("after X")
+                     • Section details  (times, CRN, instructor, location)
+                     • Course filtering  (by difficulty / GPA / workload / attendance)
+                     • Semantic search  ("any courses about machine learning?")
+                     • Instructor queries  ("who teaches X" / "what does Prof Y teach")
+                     • Professor reputation via Reddit or Rate My Professor
+                     • Comparing named courses on objective attributes
+                     • Graduation requirement text
+                   Do NOT use if the student asks to BUILD / ARRANGE / CREATE a schedule or plan.
 
-                3) simple_task — The request can be answered mainly with catalog lookups, filters, search, or light arithmetic, without personalized advising. Includes: attributes of a named course (credits, difficulty, description); prerequisite lists for a course; reverse prerequisites (“what requires course X?”, “after completing X what becomes available?”); objective filters/lists (difficulty, average GPA, attendance requirements, required courses); semantic “are there courses about {topic}?”; meeting times, CRN, who teaches a section; graduation requirement text; definitions; simple “if all grades are A what is GPA?”. Multiple independent factual questions in one message still count here.
-                If the student is only asking for data of these kinds, choose simple_task even if another phrasing could sound like “planning”.
+                3. build_single_plan
+                   Purpose : Generate one personalized advising plan.
+                   Use when : Exactly ONE goal (course recommendation / schedule build /
+                              degree plan / GPA target) AND the message contains enough
+                              context to act on — year, STAT major, and completed courses
+                              can be present anywhere in the message (explicit or implied);
+                              they do not need to be a formal declaration this turn.
+                   Do NOT use if :
+                     • Key context is absent from the message (no courses mentioned, no year,
+                       no goal) → use clarify instead
+                     • Two or more separable goals are stacked → use planner instead
 
-                4) build_single_plan — Exactly one personalized advising thread that goes beyond pure catalog retrieval: help me choose/recommend courses for my situation, build or soften my term schedule, find a subjectively “easy” elective for me, tell me whether a professor is good/worth it, map what I should take to switch majors or hit a personal GPA goal, etc.
+                4. planner
+                   Purpose : Coordinate two or more separate advising outcomes.
+                   Use when : Goals are chained or bundled ("recommend courses AND
+                              build my schedule", "pick electives AND map my degree").
+                   Do NOT use if : "after finishing X, what can I take?" — that is a
+                              prerequisite-sequence question, not stacked goals → simple_task.
 
-                Tie-breakers: bundled multi-outcome advising → planner; objective filters/prerequisite facts → simple_task (step 3 before step 4); subjective recommendation or professor judgment → build_single_plan.
+                ════════════════════════════════════════════════════
+                EXAMPLES
+                ════════════════════════════════════════════════════
+                clarify        "What should I take next?"
+                clarify        "I am a junior in STAT, recommend me something"  ← no completed courses
+                simple_task    "Which STAT courses are low difficulty?"
+                simple_task    "What do people say about Professor Smith on Reddit?"
+                build_single_plan  "I am a junior in STAT, done STAT 200 + STAT 400, recommend next semester courses"
+                planner        "Recommend me courses, then build me a schedule"
 
-                Query:
-                "%s"
-                """.formatted(userInput);
+                ════════════════════════════════════════════════════
+                """;
+        return rules + "QUERY\n\"" + userInput + "\"";
     }
 
     private String parseRoute(String responseBody) throws Exception {

@@ -7,11 +7,15 @@ import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
 import com.college_advisor.service.tools.ToolRegistry;
 import com.college_advisor.service.tools.FilterCoursesTool;
+import com.college_advisor.service.tools.FindCoursesByInstructorTool;
 import com.college_advisor.service.tools.FindCoursesByPrerequisiteTool;
 import com.college_advisor.service.tools.GetCourseDetailsTool;
 import com.college_advisor.service.tools.GetCourseSectionsTool;
 import com.college_advisor.service.tools.GetGraduationRequirementsTool;
 import com.college_advisor.service.tools.SearchCoursesTool;
+import com.college_advisor.service.tools.SearchRateMyProfessorTool;
+import com.college_advisor.service.tools.SearchRedditTool;
+import com.college_advisor.service.tools.TavilyClient;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -29,6 +33,9 @@ public class GeminiConfig {
     @Value("${google.ai.gemini.model-name}")
     private String modelName;
 
+    @Value("${tavily.api-key}")
+    private String tavilyApiKey;
+
     @Bean
     public GeminiRouterClient geminiRouterClient() {
         return new GeminiRouterClient(apiKey, modelName);
@@ -42,15 +49,24 @@ public class GeminiConfig {
     }
 
     @Bean
+    public TavilyClient tavilyClient() {
+        return new TavilyClient(tavilyApiKey);
+    }
+
+    @Bean
     public ToolRegistry toolRegistry(JdbcTemplate jdbcTemplate,
                                      GeminiEmbeddingClient geminiEmbeddingClient) {
+        TavilyClient tavily = tavilyClient();
         return new ToolRegistry(List.of(
                 new SearchCoursesTool(jdbcTemplate, geminiEmbeddingClient),
                 new GetCourseDetailsTool(jdbcTemplate),
                 new FilterCoursesTool(jdbcTemplate),
                 new FindCoursesByPrerequisiteTool(jdbcTemplate),
                 new GetCourseSectionsTool(jdbcTemplate),
-                new GetGraduationRequirementsTool(jdbcTemplate)
+                new GetGraduationRequirementsTool(jdbcTemplate),
+                new FindCoursesByInstructorTool(jdbcTemplate),
+                new SearchRedditTool(tavily),
+                new SearchRateMyProfessorTool(tavily)
         ));
     }
 
