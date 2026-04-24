@@ -17,9 +17,9 @@ public class SubgraphState extends AgentState {
 
     static {
         SCHEMA = new HashMap<>();
-        SCHEMA.put("completedTaskIds", Channels.appender(ArrayList::new));
-        SCHEMA.put("errorContext",     Channels.base(ErrorContext::new));
-        SCHEMA.put("nodeHistory",      Channels.appender(ArrayList::new));
+        SCHEMA.put("taskResults",  Channels.appender(ArrayList::new));
+        SCHEMA.put("errorContext", Channels.base(ErrorContext::new));
+        SCHEMA.put("nodeHistory",  Channels.appender(ArrayList::new));
     }
 
     public SubgraphState(Map<String, Object> initData) {
@@ -43,8 +43,14 @@ public class SubgraphState extends AgentState {
     }
 
     @SuppressWarnings("unchecked")
+    public List<TaskResult> taskResults() {
+        return this.<List<TaskResult>>value("taskResults").orElseGet(ArrayList::new);
+    }
+
     public List<String> completedTaskIds() {
-        return this.<List<String>>value("completedTaskIds").orElseGet(ArrayList::new);
+        return taskResults().stream()
+                .map(TaskResult::taskId)
+                .toList();
     }
 
     public ErrorContext errorContext() {

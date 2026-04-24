@@ -31,8 +31,10 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
                 Map.of("plan",      state.taskContext().plan(),
                        "userInput", state.userInput())
         ).get();
+        String subgraphResponse = result.response();
         return Map.of(
-                "taskContext", state.taskContext().withResult(result.response()),
+                "response",    subgraphResponse,
+                "taskContext", state.taskContext().withResult(subgraphResponse),
                 "nodeHistory", "execution_subgraph"
         );
     }

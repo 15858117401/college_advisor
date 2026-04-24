@@ -3,6 +3,7 @@ package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.graph.state.PlanTask;
+import com.college_advisor.service.graph.state.TaskResult;
 import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.action.NodeAction;
 
@@ -38,9 +39,9 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
 
         if (reactAgent == null) {
             return Map.of(
-                    "response",         "（stub）推荐课程结果占位。",
-                    "completedTaskIds", taskId,
-                    "nodeHistory",      "recommender"
+                    "response",     "（stub）推荐课程结果占位。",
+                    "taskResults",  new TaskResult(taskId, "stub result"),
+                    "nodeHistory",  "recommender"
             );
         }
 
@@ -49,9 +50,9 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
         String result = reactAgent.run(task.goal(), toolRegistry.all(), prompt);
 
         return Map.of(
-                "response",         result,
-                "completedTaskIds", taskId,
-                "nodeHistory",      "recommender"
+                "response",    result,
+                "taskResults", new TaskResult(taskId, result),
+                "nodeHistory", "recommender"
         );
     }
 
