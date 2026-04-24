@@ -75,6 +75,7 @@ Nodes are grouped by responsibility under `service/graph/nodes/`:
 - `executionNodes/ClarifyNode/` — ClarifyNode (implemented)
 - `executionNodes/PlanNode/` — SingleTaskNode, MultiTaskNode (implemented), ExecutionSubgraphNode (implemented; delegates to ExecutionSubgraph)
 - `executionNodes/SubAgentNodes/` — DispatcherNode (implemented), RecommenderNode, SchedulerNode, CoursePlannerNode (implemented with ReactAgent), SubgraphOutputNode (stub)
+- `executionNodes/SubAgentNodes/error/` — SubgraphErrorHandlerNode (mirrors ErrorHandlerNode but operates on SubgraphState; MAX_RETRIES = 3)
 - `executionNodes/ExecutionSubgraph.java` — compiles the sub-agent subgraph
 - `OutputNode.java` — at nodes root
 
@@ -98,7 +99,9 @@ START → dispatcher → {recommender | scheduler | course_planner}
                           END
 ```
 
-`DispatcherNode.apply()` picks the next ready task (whose `dependsOn` are all in `completedTaskIds`) and writes it to `currentTaskId`. Each sub-agent node runs `ReactAgent` on the task's `goal`, then appends `taskId` to `completedTaskIds` and routes back to `dispatcher` if tasks remain, or to `subgraph_output` when all tasks are done. `ExecutionSubgraphNode` invokes the subgraph with `{userInput, plan}` as initial state and reads `response` from the result.
+`DispatcherNode.apply()` picks the next ready task and writes it to `currentTaskId`. Each sub-agent node runs `ReactAgent` on the task's `goal`, appends a `TaskResult` to `taskResults`, then routes back to `dispatcher` if tasks remain or to `subgraph_output` when done. `ExecutionSubgraphNode` invokes the subgraph with `{userInput, plan}` as initial state.
+
+**Note:** `SubgraphErrorHandlerNode` exists under `SubAgentNodes/error/` and mirrors `ErrorHandlerNode` for `SubgraphState`, but is not yet wired into `ExecutionSubgraph`. Similarly, `ExecutionSubgraphNode.apply()` does not yet read `response` from the subgraph result — the `taskContext` result field is written as empty string (TODO: populated by SubgraphOutputNode).
 
 ### Tools (`service/tools/`)
 
@@ -119,17 +122,32 @@ Six tools registered in `ToolRegistry`:
 
 ### State (`service/graph/state/`)
 
-`MainState` extends langgraph4j `AgentState`. Fields registered in SCHEMA:
+**`MainState`** extends langgraph4j `AgentState`. Fields registered in SCHEMA:
 
 | Field | Channel | Type |
 |-------|---------|------|
 | `errorContext` | `base` | `ErrorContext` |
 | `nodeHistory` | `appender` | `List<String>` |
-| `completedTaskIds` | `appender` | `List<String>` |
+| `taskContext` | `base` | `TaskContext` |
 
-Dynamic fields (written by nodes, no channel registration): `userInput`, `routeDecision`, `response`, `plan`, `currentTaskId`.
+Dynamic fields (written by nodes, no channel registration): `userInput`, `routeDecision`, `response`, `currentTaskId`.
 
-`Plan` is a record `Plan(List<PlanTask> tasks)` with a `Plan.fromJson(String, ObjectMapper)` helper that strips markdown fences. `PlanTask` is a record with fields: `id`, `taskType` (`recommender` | `scheduler` | `course_planner`), `goal`, `constraints` (List), `dependsOn` (List). Both implement `Serializable`.
+`TaskContext` is an immutable `Serializable` class wrapping `plan` + `result`. Nodes update it via `state.taskContext().withPlan(...)` or `.withResult(...)` and write back `"taskContext"`. `plan()` on `MainState` is a convenience accessor through `taskContext().plan()`.
+
+**`SubgraphState`** extends `AgentState` and is used exclusively within `ExecutionSubgraph`. SCHEMA:
+
+| Field | Channel | Type |
+|-------|---------|------|
+| `plan` | `base` | `Plan` |
+| `taskResults` | `base` | `List<List<TaskResult>>` |
+| `errorContext` | `base` | `ErrorContext` |
+| `nodeHistory` | `appender` | `List<String>` |
+
+Dynamic fields: `userInput`, `currentTaskId`.
+
+`TaskResult` is `record TaskResult(String taskId, String result) implements Serializable`.
+
+`Plan` is a record `Plan(List<List<PlanTask>> chains)` with a `Plan.fromJson(String, ObjectMapper)` helper that strips markdown fences. The outer list is parallel chains; within each chain tasks run sequentially. `PlanTask` is a record with fields: `id`, `taskType` (`recommender` | `scheduler` | `course_planner`), `goal`, `constraints` (List). Both implement `Serializable`.
 
 **Important:** Any custom object stored in state must implement `java.io.Serializable`.
 

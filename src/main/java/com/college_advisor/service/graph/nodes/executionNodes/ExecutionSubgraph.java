@@ -1,13 +1,11 @@
 package com.college_advisor.service.graph.nodes.executionNodes;
 
-import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.CoursePlannerNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.DispatcherNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.RecommenderNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SchedulerNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SubgraphOutputNode;
 import com.college_advisor.service.graph.state.SubgraphState;
-import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.StateGraph;
 
@@ -20,20 +18,9 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 public class ExecutionSubgraph {
 
-    /** Skeleton / test mode — all stub nodes. */
     public static CompiledGraph<SubgraphState> build() throws Exception {
         return build(new DispatcherNode(), new RecommenderNode(),
                 new SchedulerNode(), new CoursePlannerNode(), new SubgraphOutputNode());
-    }
-
-    /** Production mode — ReactAgent-backed sub-agents. */
-    public static CompiledGraph<SubgraphState> build(ReactAgent reactAgent, ToolRegistry toolRegistry)
-            throws Exception {
-        return build(new DispatcherNode(),
-                new RecommenderNode(reactAgent, toolRegistry),
-                new SchedulerNode(reactAgent, toolRegistry),
-                new CoursePlannerNode(reactAgent, toolRegistry),
-                new SubgraphOutputNode());
     }
 
     private static CompiledGraph<SubgraphState> build(

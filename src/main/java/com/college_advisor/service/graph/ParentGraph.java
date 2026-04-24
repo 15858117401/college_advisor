@@ -43,7 +43,7 @@ public class ParentGraph {
         var simpleTask  = new SimpleTaskNode(reactAgent, toolRegistry);
         var buildSingle = new SingleTaskNode(agentClient);
         var planner     = new MultiTaskNode(agentClient);
-        var execSub     = new ExecutionSubgraphNode(reactAgent, toolRegistry);
+        var execSub     = new ExecutionSubgraphNode();
         var errHandler  = new ErrorHandlerNode();
         var fatalErr    = new FatalErrorNode();
         var output      = new OutputNode();
@@ -102,7 +102,7 @@ public class ParentGraph {
         var simpleTask  = new SimpleTaskNode(reactAgent, toolRegistry);
         var buildSingle = new SingleTaskNode(agentClient);
         var planner     = new MultiTaskNode(agentClient);
-        var execSub     = new ExecutionSubgraphNode(reactAgent, toolRegistry);
+        var execSub     = new ExecutionSubgraphNode();
         var errHandler  = new ErrorHandlerNode();
         var fatalErr    = new FatalErrorNode();
         var output      = new OutputNode();

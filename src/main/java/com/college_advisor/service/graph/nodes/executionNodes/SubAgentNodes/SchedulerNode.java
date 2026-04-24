@@ -1,9 +1,7 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 
-import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.state.SubgraphState;
-import com.college_advisor.service.graph.state.PlanTask;
-import com.college_advisor.service.tools.ToolRegistry;
+import com.college_advisor.service.graph.state.TaskResult;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -11,68 +9,17 @@ import java.util.Map;
 
 public class SchedulerNode implements NodeAction<SubgraphState> {
 
-    private static final String SYSTEM_PROMPT = """
-            You are a course scheduling specialist for a statistics department.
-            Based on the student's goal and constraints, retrieve section details (CRN, times, instructors)
-            and build a conflict-free weekly schedule. Check for time overlaps and present the final
-            schedule in a clear, structured format.
-            """;
-
-    private final ReactAgent reactAgent;
-    private final ToolRegistry toolRegistry;
-
-    public SchedulerNode(ReactAgent reactAgent, ToolRegistry toolRegistry) {
-        this.reactAgent   = reactAgent;
-        this.toolRegistry = toolRegistry;
-    }
-
-    public SchedulerNode() {
-        this(null, null);
-    }
-
     @Override
     public Map<String, Object> apply(SubgraphState state) throws Exception {
-        System.out.println("[scheduler] executing");
-
         String taskId = state.currentTaskId();
-
-        if (reactAgent == null) {
-            return Map.of(
-                    "response",         "（stub）课程表规划结果占位。",
-                    "completedTaskIds", taskId,
-                    "nodeHistory",      "scheduler"
-            );
-        }
-
-        PlanTask task = findTask(state, taskId);
-        String prompt = buildPrompt(task);
-        String result = reactAgent.run(task.goal(), toolRegistry.all(), prompt);
-
+        System.out.println("[scheduler] executed (stub)");
         return Map.of(
-                "response",         result,
-                "completedTaskIds", taskId,
-                "nodeHistory",      "scheduler"
+                "taskResults", List.of(List.of(new TaskResult(taskId, "Scheduler agent executed successfully."))),
+                "nodeHistory",  "scheduler"
         );
     }
 
-    public String route(SubgraphState state) throws Exception {
-        return allTasksDone(state) ? "subgraph_output" : "dispatcher";
-    }
-
-    private PlanTask findTask(SubgraphState state, String taskId) {
-        return state.plan().chains().stream().flatMap(List::stream)
-                .filter(t -> t.id().equals(taskId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Task not found: " + taskId));
-    }
-
-    private String buildPrompt(PlanTask task) {
-        if (task.constraints().isEmpty()) return SYSTEM_PROMPT;
-        return SYSTEM_PROMPT + "\nConstraints: " + String.join("; ", task.constraints());
-    }
-
-    private boolean allTasksDone(SubgraphState state) {
-        List<String> completed = state.completedTaskIds();
-        return state.plan().chains().stream().flatMap(List::stream).allMatch(t -> completed.contains(t.id()));
+    public String route(SubgraphState state) {
+        return "dispatcher";
     }
 }

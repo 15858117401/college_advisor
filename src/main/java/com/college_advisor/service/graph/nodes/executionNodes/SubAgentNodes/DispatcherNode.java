@@ -1,43 +1,45 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 
-import com.college_advisor.service.graph.state.SubgraphState;
-import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
+import com.college_advisor.service.graph.state.SubgraphState;
+import com.college_advisor.service.graph.state.TaskResult;
 import org.bsc.langgraph4j.action.NodeAction;
 
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class DispatcherNode implements NodeAction<SubgraphState> {
 
     @Override
     public Map<String, Object> apply(SubgraphState state) throws Exception {
-        PlanTask ready = findReadyTask(state);
-        System.out.println("[dispatcher] dispatching: " + ready.id() + " (" + ready.taskType() + ")");
-        return Map.of("currentTaskId", ready.id(), "nodeHistory", "dispatcher");
+        Optional<PlanTask> next = findNextTask(state);
+        String taskId = next.map(PlanTask::id).orElse("");
+        System.out.println("[dispatcher] next task: " + (taskId.isEmpty() ? "none (all done)" : taskId));
+        return Map.of("currentTaskId", taskId, "nodeHistory", "dispatcher");
     }
 
-    public String route(SubgraphState state) throws Exception {
+    public String route(SubgraphState state) {
         String taskId = state.currentTaskId();
+        if (taskId.isEmpty()) return "subgraph_output";
         return state.plan().chains().stream()
-                .flatMap(List::stream)
+                .flatMap(java.util.List::stream)
                 .filter(t -> t.id().equals(taskId))
-                .findFirst()
                 .map(PlanTask::taskType)
+                .findFirst()
                 .orElse("subgraph_output");
     }
 
-    private PlanTask findReadyTask(SubgraphState state) {
-        List<String> completed = state.completedTaskIds();
-        for (List<PlanTask> chain : state.plan().chains()) {
-            for (int i = 0; i < chain.size(); i++) {
-                PlanTask task = chain.get(i);
-                if (completed.contains(task.id())) continue;
-                boolean prevDone = (i == 0) || completed.contains(chain.get(i - 1).id());
-                if (prevDone) return task;
-                break;
-            }
-        }
-        throw new IllegalStateException("[dispatcher] no ready task found — completed: " + completed);
+    private Optional<PlanTask> findNextTask(SubgraphState state) {
+        Set<String> completedIds = state.taskResults().stream()
+                .flatMap(java.util.List::stream)
+                .map(TaskResult::taskId)
+                .collect(Collectors.toSet());
+
+        return state.plan().chains().stream()
+                .flatMap(java.util.List::stream)
+                .filter(t -> !completedIds.contains(t.id()))
+                .findFirst();
     }
 }

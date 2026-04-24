@@ -17,9 +17,10 @@ public class SubgraphState extends AgentState {
 
     static {
         SCHEMA = new HashMap<>();
-        SCHEMA.put("completedTaskIds", Channels.appender(ArrayList::new));
-        SCHEMA.put("errorContext",     Channels.base(ErrorContext::new));
-        SCHEMA.put("nodeHistory",      Channels.appender(ArrayList::new));
+        SCHEMA.put("plan",         Channels.base(() -> new Plan(List.of())));
+        SCHEMA.put("taskResults",  Channels.appender(ArrayList::new));
+        SCHEMA.put("errorContext", Channels.base(ErrorContext::new));
+        SCHEMA.put("nodeHistory",  Channels.appender(ArrayList::new));
     }
 
     public SubgraphState(Map<String, Object> initData) {
@@ -30,21 +31,17 @@ public class SubgraphState extends AgentState {
         return this.<Plan>value("plan").orElseGet(() -> new Plan(List.of()));
     }
 
+    @SuppressWarnings("unchecked")
+    public List<List<TaskResult>> taskResults() {
+        return this.<List<List<TaskResult>>>value("taskResults").orElseGet(List::of);
+    }
+
     public String currentTaskId() {
         return this.<String>value("currentTaskId").orElse("");
     }
 
     public String userInput() {
         return this.<String>value("userInput").orElse("");
-    }
-
-    public String response() {
-        return this.<String>value("response").orElse("");
-    }
-
-    @SuppressWarnings("unchecked")
-    public List<String> completedTaskIds() {
-        return this.<List<String>>value("completedTaskIds").orElseGet(ArrayList::new);
     }
 
     public ErrorContext errorContext() {

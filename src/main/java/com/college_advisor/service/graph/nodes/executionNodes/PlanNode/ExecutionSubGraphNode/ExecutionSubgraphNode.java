@@ -1,10 +1,8 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.ExecutionSubGraphNode;
 
-import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.SubgraphState;
-import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.action.NodeAction;
 
@@ -14,14 +12,8 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
 
     private final CompiledGraph<SubgraphState> subgraph;
 
-    /** Skeleton / test mode. */
     public ExecutionSubgraphNode() throws Exception {
         this.subgraph = ExecutionSubgraph.build();
-    }
-
-    /** Production mode. */
-    public ExecutionSubgraphNode(ReactAgent reactAgent, ToolRegistry toolRegistry) throws Exception {
-        this.subgraph = ExecutionSubgraph.build(reactAgent, toolRegistry);
     }
 
     @Override
@@ -31,8 +23,10 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
                 Map.of("plan",      state.taskContext().plan(),
                        "userInput", state.userInput())
         ).get();
+        String response = result.<String>value("response").orElse("");
         return Map.of(
-                "taskContext", state.taskContext().withResult(result.response()),
+                "response",    response,
+                "taskContext", state.taskContext().withResult(response),
                 "nodeHistory", "execution_subgraph"
         );
     }
