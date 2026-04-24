@@ -39,7 +39,6 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
 
         if (reactAgent == null) {
             return Map.of(
-                    "response",     "（stub）推荐课程结果占位。",
                     "taskResults",  new TaskResult(taskId, "stub result"),
                     "nodeHistory",  "recommender"
             );
@@ -50,7 +49,6 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
         String result = reactAgent.run(task.goal(), toolRegistry.all(), prompt);
 
         return Map.of(
-                "response",    result,
                 "taskResults", new TaskResult(taskId, result),
                 "nodeHistory", "recommender"
         );

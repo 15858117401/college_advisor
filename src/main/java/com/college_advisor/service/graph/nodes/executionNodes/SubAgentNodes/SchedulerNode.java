@@ -39,7 +39,6 @@ public class SchedulerNode implements NodeAction<SubgraphState> {
 
         if (reactAgent == null) {
             return Map.of(
-                    "response",    "（stub）课程表规划结果占位。",
                     "taskResults", new TaskResult(taskId, "stub result"),
                     "nodeHistory", "scheduler"
             );
@@ -50,7 +49,6 @@ public class SchedulerNode implements NodeAction<SubgraphState> {
         String result = reactAgent.run(task.goal(), toolRegistry.all(), prompt);
 
         return Map.of(
-                "response",    result,
                 "taskResults", new TaskResult(taskId, result),
                 "nodeHistory", "scheduler"
         );
