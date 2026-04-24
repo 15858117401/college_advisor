@@ -3,6 +3,8 @@ package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -12,12 +14,21 @@ public class DispatcherNode implements NodeAction<SubgraphState> {
 
     @Override
     public Map<String, Object> apply(SubgraphState state) throws Exception {
-        PlanTask ready = findReadyTask(state);
-        System.out.println("[dispatcher] dispatching: " + ready.id() + " (" + ready.taskType() + ")");
-        return Map.of("currentTaskId", ready.id(), "nodeHistory", "dispatcher");
+        try {
+            PlanTask ready = findReadyTask(state);
+            System.out.println("[dispatcher] dispatching: " + ready.id() + " (" + ready.taskType() + ")");
+            return Map.of("currentTaskId", ready.id(), "nodeHistory", "dispatcher");
+        } catch (IllegalStateException e) {
+            ErrorInfo err = new ErrorInfo("dispatcher", "IllegalStateException", e.getMessage(), false);
+            return Map.of(
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "subgraph_error_handler"),
+                    "nodeHistory",  "dispatcher"
+            );
+        }
     }
 
     public String route(SubgraphState state) throws Exception {
+        if (state.currentError() != null) return "subgraph_error_handler";
         String taskId = state.currentTaskId();
         return state.plan().chains().stream()
                 .flatMap(List::stream)
