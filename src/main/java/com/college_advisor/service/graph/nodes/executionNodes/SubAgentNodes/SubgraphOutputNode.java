@@ -17,7 +17,9 @@ public class SubgraphOutputNode implements NodeAction<SubgraphState> {
 
         Map<String, String> resultById = state.taskResults().stream()
                 .flatMap(List::stream)
-                .collect(Collectors.toMap(TaskResult::taskId, TaskResult::result));
+                .collect(Collectors.toMap(
+                        TaskResult::taskId,
+                        r -> r.result() != null ? r.result() : "(no result)"));
 
         StringBuilder sb = new StringBuilder();
         List<List<PlanTask>> chains = state.plan().chains();

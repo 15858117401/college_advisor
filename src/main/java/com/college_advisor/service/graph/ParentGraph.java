@@ -1,10 +1,13 @@
 package com.college_advisor.service.graph;
 
-import com.college_advisor.service.agent.ReactAgent;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.nodes.*;
-import com.college_advisor.service.tools.ToolRegistry;
+import com.college_advisor.service.tools.CourseDataTools;
+import com.college_advisor.service.tools.CourseSectionTools;
+import com.college_advisor.service.tools.GraduationTools;
+import com.college_advisor.service.tools.ProfessorRatingTools;
+import com.college_advisor.service.tools.SkillTools;
+import dev.langchain4j.model.chat.ChatModel;
 import com.college_advisor.service.graph.nodes.error.ErrorHandlerNode;
 import com.college_advisor.service.graph.nodes.error.FatalErrorNode;
 import com.college_advisor.service.graph.nodes.executionNodes.PlanNode.SingleTaskNode.SingleTaskNode;
@@ -31,19 +34,24 @@ public class ParentGraph {
         return build("simple_task");
     }
 
-    /** Production mode — uses LLM-based routing + ReAct execution via Gemini */
+    /**
+     * Production mode — all active nodes use langchain4j ChatModel.
+     */
     public static CompiledGraph<MainState> build(
             GeminiRouterClient routerClient,
-            GeminiAgentClient agentClient,
-            ToolRegistry toolRegistry) throws Exception {
+            ChatModel chatModel,
+            CourseDataTools courseData,
+            CourseSectionTools courseSections,
+            GraduationTools graduation,
+            ProfessorRatingTools profRating,
+            SkillTools skill) throws Exception {
 
-        ReactAgent reactAgent = new ReactAgent(agentClient);
         var router      = new RouterNode(routerClient);
-        var clarify     = new ClarifyNode(agentClient);
-        var simpleTask  = new SimpleTaskNode(reactAgent, toolRegistry);
-        var buildSingle = new SingleTaskNode(agentClient);
-        var planner     = new MultiTaskNode(agentClient);
-        var execSub     = new ExecutionSubgraphNode();
+        var clarify     = new ClarifyNode(chatModel);
+        var simpleTask  = new SimpleTaskNode(chatModel, courseData, courseSections, graduation, profRating);
+        var buildSingle = new SingleTaskNode(chatModel);
+        var planner     = new MultiTaskNode(chatModel);
+        var execSub     = new ExecutionSubgraphNode(chatModel, courseData, courseSections, graduation, profRating, skill);
         var errHandler  = new ErrorHandlerNode();
         var fatalErr    = new FatalErrorNode();
         var output      = new OutputNode();
@@ -53,35 +61,17 @@ public class ParentGraph {
     }
 
     /**
-     * Plan-only mode — real LLM routing + real plan generation, stub ExecutionSubgraph.
-     * Use this when testing SingleTaskNode / MultiTaskNode without needing a DB.
+     * No-DB test mode — real router + real ClarifyNode/SingleTaskNode/MultiTaskNode, stub ExecutionSubgraph.
      */
     public static CompiledGraph<MainState> build(
             GeminiRouterClient routerClient,
-            GeminiAgentClient agentClient) throws Exception {
+            ChatModel chatModel) throws Exception {
 
         var router      = new RouterNode(routerClient);
-        var clarify     = new ClarifyNode(agentClient);
+        var clarify     = new ClarifyNode(chatModel);
         var simpleTask  = new SimpleTaskNode();
-        var buildSingle = new SingleTaskNode(agentClient);
-        var planner     = new MultiTaskNode(agentClient);
-        var execSub     = new ExecutionSubgraphNode();   // stub — no DB needed
-        var errHandler  = new ErrorHandlerNode();
-        var fatalErr    = new FatalErrorNode();
-        var output      = new OutputNode();
-
-        return buildGraph(router, clarify, simpleTask, buildSingle, planner, execSub,
-                errHandler, fatalErr, output);
-    }
-
-    /** @deprecated Use {@link #build(GeminiRouterClient, GeminiAgentClient, ToolRegistry)} instead */
-    @Deprecated
-    public static CompiledGraph<MainState> build(GeminiRouterClient client) throws Exception {
-        var router      = new RouterNode(client);
-        var clarify     = new ClarifyNode();
-        var simpleTask  = new SimpleTaskNode();
-        var buildSingle = new SingleTaskNode();
-        var planner     = new MultiTaskNode();
+        var buildSingle = new SingleTaskNode(chatModel);
+        var planner     = new MultiTaskNode(chatModel);
         var execSub     = new ExecutionSubgraphNode();
         var errHandler  = new ErrorHandlerNode();
         var fatalErr    = new FatalErrorNode();
@@ -91,17 +81,37 @@ public class ParentGraph {
                 errHandler, fatalErr, output);
     }
 
-    /** 测试用：stub router（固定路由）+ 真实 ReactAgent/ToolRegistry */
+    /** 测试用：stub router（固定路由）+ 真实 langchain4j SimpleTaskNode */
     public static CompiledGraph<MainState> build(String forceRoute,
-                                                  GeminiAgentClient agentClient,
-                                                  ToolRegistry toolRegistry) throws Exception {
+                                                  ChatModel chatModel,
+                                                  CourseDataTools courseData,
+                                                  CourseSectionTools courseSections,
+                                                  GraduationTools graduation,
+                                                  ProfessorRatingTools profRating) throws Exception {
 
-        ReactAgent reactAgent = new ReactAgent(agentClient);
         var router      = new RouterNode(forceRoute);
-        var clarify     = new ClarifyNode(agentClient);
-        var simpleTask  = new SimpleTaskNode(reactAgent, toolRegistry);
-        var buildSingle = new SingleTaskNode(agentClient);
-        var planner     = new MultiTaskNode(agentClient);
+        var clarify     = new ClarifyNode(chatModel);
+        var simpleTask  = new SimpleTaskNode(chatModel, courseData, courseSections, graduation, profRating);
+        var buildSingle = new SingleTaskNode(chatModel);
+        var planner     = new MultiTaskNode(chatModel);
+        var execSub     = new ExecutionSubgraphNode();
+        var errHandler  = new ErrorHandlerNode();
+        var fatalErr    = new FatalErrorNode();
+        var output      = new OutputNode();
+
+        return buildGraph(router, clarify, simpleTask, buildSingle, planner, execSub,
+                errHandler, fatalErr, output);
+    }
+
+    /** 测试用：stub router（固定路由）+ 真实 ClarifyNode/SingleTaskNode/MultiTaskNode（无 DB） */
+    public static CompiledGraph<MainState> build(String forceRoute,
+                                                  ChatModel chatModel) throws Exception {
+
+        var router      = new RouterNode(forceRoute);
+        var clarify     = new ClarifyNode(chatModel);
+        var simpleTask  = new SimpleTaskNode();
+        var buildSingle = new SingleTaskNode(chatModel);
+        var planner     = new MultiTaskNode(chatModel);
         var execSub     = new ExecutionSubgraphNode();
         var errHandler  = new ErrorHandlerNode();
         var fatalErr    = new FatalErrorNode();

@@ -3,6 +3,12 @@ package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.Executio
 import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.SubgraphState;
+import com.college_advisor.service.tools.CourseDataTools;
+import com.college_advisor.service.tools.CourseSectionTools;
+import com.college_advisor.service.tools.GraduationTools;
+import com.college_advisor.service.tools.ProfessorRatingTools;
+import com.college_advisor.service.tools.SkillTools;
+import dev.langchain4j.model.chat.ChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.action.NodeAction;
 
@@ -12,8 +18,19 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
 
     private final CompiledGraph<SubgraphState> subgraph;
 
+    /** Stub constructor — sub-agents are no-ops (used for skeleton/plan-only tests). */
     public ExecutionSubgraphNode() throws Exception {
         this.subgraph = ExecutionSubgraph.build();
+    }
+
+    /** Production constructor — RecommenderNode backed by langchain4j AiServices. */
+    public ExecutionSubgraphNode(ChatModel model,
+                                 CourseDataTools courseData,
+                                 CourseSectionTools sections,
+                                 GraduationTools graduation,
+                                 ProfessorRatingTools profRating,
+                                 SkillTools skill) throws Exception {
+        this.subgraph = ExecutionSubgraph.build(model, courseData, sections, graduation, profRating, skill);
     }
 
     @Override

@@ -1,12 +1,13 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.MultiTaskNode;
 
-import com.college_advisor.service.agent.ConversationMessage;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
-import com.college_advisor.service.graph.client.GeminiAgentResponse;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -84,11 +85,11 @@ public class MultiTaskNode implements NodeAction<MainState> {
             - "constraints" captures hard limits (e.g. "no 8am sections") — can be [].
             """;
 
-    private final GeminiAgentClient agentClient;
+    private final ChatModel model;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public MultiTaskNode(GeminiAgentClient agentClient) {
-        this.agentClient = agentClient;
+    public MultiTaskNode(ChatModel model) {
+        this.model = model;
     }
 
     public MultiTaskNode() {
@@ -99,16 +100,19 @@ public class MultiTaskNode implements NodeAction<MainState> {
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[planner] executing");
 
-        if (agentClient == null) {
+        if (model == null) {
             Plan stub = new Plan(List.of(List.of(new PlanTask(
                     "t1", "recommender", state.userInput(), List.of()))));
             return Map.of("taskContext", state.taskContext().withPlan(stub), "nodeHistory", "planner");
         }
 
-        List<ConversationMessage> messages = List.of(ConversationMessage.user(state.userInput()));
-        GeminiAgentResponse response = agentClient.chat(messages, List.of(), SYSTEM_PROMPT);
+        var response = model.chat(ChatRequest.builder()
+                .messages(List.of(
+                        SystemMessage.from(SYSTEM_PROMPT),
+                        UserMessage.from(state.userInput())))
+                .build());
 
-        Plan plan = parsePlan(response.getText(), state.userInput());
+        Plan plan = parsePlan(response.aiMessage().text(), state.userInput());
         System.out.println("[planner] plan: " + mapper.writeValueAsString(plan));
         return Map.of("taskContext", state.taskContext().withPlan(plan), "nodeHistory", "planner");
     }

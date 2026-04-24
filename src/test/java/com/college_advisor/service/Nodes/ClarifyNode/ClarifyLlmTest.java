@@ -1,9 +1,9 @@
 package com.college_advisor.service.Nodes.ClarifyNode;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.state.MainState;
+import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 全链路测试：真实 Router → clarify → ClarifyNode（真实 Gemini，无 DB）。
+ * 全链路测试：真实 Router → clarify → ClarifyNode（langchain4j ChatModel，无 DB）。
  * 测试用例复用 ClarifyNodeLlmTest.clarifyInputs()。
  *
  * 运行：./mvnw test -Dtest=ClarifyLlmTest
@@ -37,10 +37,15 @@ class ClarifyLlmTest {
         String apiKey    = props.getProperty("google.ai.gemini.api-key");
         String modelName = props.getProperty("google.ai.gemini.model-name");
 
+        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+                .apiKey(apiKey)
+                .modelName(modelName)
+                .temperature(0.2)
+                .build();
+
         graph = ParentGraph.build(
                 new GeminiRouterClient(apiKey, modelName),
-                new GeminiAgentClient(apiKey, modelName),
-                null
+                chatModel
         );
     }
 

@@ -1,23 +1,18 @@
 package com.college_advisor.service.Nodes.SimpleTaskNode;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
-import com.college_advisor.service.tools.FilterCoursesTool;
-import com.college_advisor.service.tools.FindCoursesByInstructorTool;
-import com.college_advisor.service.tools.FindCoursesByPrerequisiteTool;
-import com.college_advisor.service.tools.GetCourseDetailsTool;
-import com.college_advisor.service.tools.GetCourseSectionsTool;
-import com.college_advisor.service.tools.GetGraduationRequirementsTool;
-import com.college_advisor.service.tools.SearchCoursesTool;
-import com.college_advisor.service.tools.SearchRateMyProfessorTool;
-import com.college_advisor.service.tools.SearchRedditTool;
+import com.college_advisor.service.tools.CourseDataTools;
+import com.college_advisor.service.tools.CourseSectionTools;
+import com.college_advisor.service.tools.GraduationTools;
+import com.college_advisor.service.tools.ProfessorRatingTools;
+import com.college_advisor.service.tools.SkillTools;
 import com.college_advisor.service.tools.TavilyClient;
-import com.college_advisor.service.tools.ToolRegistry;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -26,7 +21,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -34,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 全链路测试：真实 Router → simple_task → ReAct 循环（真实 tools）。
- * 测试用例直接复用 RouterLlmTest.reactAgentInputs()，两者保持同步。
+ * 全链路测试：真实 Router → simple_task → langchain4j AiServices（真实 tools）。
+ * 测试用例直接复用 RouterLlmTest.simpleTaskInputs()，两者保持同步。
  *
  * 运行：./mvnw test -Dtest=SimpleTaskLlmTest
  */
@@ -65,24 +59,28 @@ class SimpleTaskLlmTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(apiKey, embeddingModel, 768);
-
         TavilyClient tavily = new TavilyClient(tavilyApiKey);
-        ToolRegistry toolRegistry = new ToolRegistry(List.of(
-                new SearchCoursesTool(jdbc, embeddingClient),
-                new GetCourseDetailsTool(jdbc),
-                new FilterCoursesTool(jdbc),
-                new FindCoursesByPrerequisiteTool(jdbc),
-                new GetCourseSectionsTool(jdbc),
-                new GetGraduationRequirementsTool(jdbc),
-                new FindCoursesByInstructorTool(jdbc),
-                new SearchRedditTool(tavily),
-                new SearchRateMyProfessorTool(tavily)
-        ));
+
+        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+                .apiKey(apiKey)
+                .modelName(modelName)
+                .temperature(0.2)
+                .build();
+
+        CourseDataTools courseData = new CourseDataTools(jdbc, embeddingClient);
+        CourseSectionTools sections = new CourseSectionTools(jdbc);
+        GraduationTools graduation = new GraduationTools(jdbc);
+        ProfessorRatingTools profRating = new ProfessorRatingTools(tavily);
+        SkillTools skill = new SkillTools(jdbc);
 
         graph = ParentGraph.build(
                 new GeminiRouterClient(apiKey, modelName),
-                new GeminiAgentClient(apiKey, modelName),
-                toolRegistry);
+                chatModel,
+                courseData,
+                sections,
+                graduation,
+                profRating,
+                skill);
     }
 
     @AfterAll

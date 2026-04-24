@@ -1,22 +1,16 @@
 package com.college_advisor.service.Nodes.SimpleTaskNode;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
-import com.college_advisor.service.tools.ToolRegistry;
-import com.college_advisor.service.tools.FilterCoursesTool;
-import com.college_advisor.service.tools.FindCoursesByInstructorTool;
-import com.college_advisor.service.tools.FindCoursesByPrerequisiteTool;
-import com.college_advisor.service.tools.GetCourseDetailsTool;
-import com.college_advisor.service.tools.GetCourseSectionsTool;
-import com.college_advisor.service.tools.GetGraduationRequirementsTool;
-import com.college_advisor.service.tools.SearchCoursesTool;
-import com.college_advisor.service.tools.SearchRateMyProfessorTool;
-import com.college_advisor.service.tools.SearchRedditTool;
+import com.college_advisor.service.tools.CourseDataTools;
+import com.college_advisor.service.tools.CourseSectionTools;
+import com.college_advisor.service.tools.GraduationTools;
+import com.college_advisor.service.tools.ProfessorRatingTools;
 import com.college_advisor.service.tools.TavilyClient;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,7 +19,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -33,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 跳过 Router（强制路由到 simple_task），直接测试 ReAct 循环。
- * 使用真实 GeminiAgentClient + 真实 ToolRegistry（连 Supabase DB）。
+ * 跳过 Router（强制路由到 simple_task），直接测试 langchain4j AiServices 循环。
+ * 使用真实 GoogleAiGeminiChatModel + 真实 domain tools（连 Supabase DB）。
  *
  * 运行：./mvnw test -Dtest=SimpleTaskMockedRouterTest
  */
@@ -64,24 +57,21 @@ class SimpleTaskMockedRouterTest {
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(apiKey, embeddingModel, 768);
-
         TavilyClient tavily = new TavilyClient(tavilyApiKey);
-        ToolRegistry toolRegistry = new ToolRegistry(List.of(
-                new SearchCoursesTool(jdbc, embeddingClient),
-                new GetCourseDetailsTool(jdbc),
-                new FilterCoursesTool(jdbc),
-                new FindCoursesByPrerequisiteTool(jdbc),
-                new GetCourseSectionsTool(jdbc),
-                new GetGraduationRequirementsTool(jdbc),
-                new FindCoursesByInstructorTool(jdbc),
-                new SearchRedditTool(tavily),
-                new SearchRateMyProfessorTool(tavily)
-        ));
 
-        GeminiAgentClient agentClient = new GeminiAgentClient(apiKey, modelName);
+        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+                .apiKey(apiKey)
+                .modelName(modelName)
+                .temperature(0.2)
+                .build();
+
+        CourseDataTools courseData = new CourseDataTools(jdbc, embeddingClient);
+        CourseSectionTools sections = new CourseSectionTools(jdbc);
+        GraduationTools graduation = new GraduationTools(jdbc);
+        ProfessorRatingTools profRating = new ProfessorRatingTools(tavily);
 
         // 强制路由到 simple_task，跳过 LLM router
-        graph = ParentGraph.build("simple_task", agentClient, toolRegistry);
+        graph = ParentGraph.build("simple_task", chatModel, courseData, sections, graduation, profRating);
     }
 
     @AfterAll

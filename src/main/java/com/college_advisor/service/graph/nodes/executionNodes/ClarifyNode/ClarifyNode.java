@@ -1,19 +1,17 @@
 package com.college_advisor.service.graph.nodes.executionNodes.ClarifyNode;
 
-import com.college_advisor.service.graph.client.GeminiAgentClient;
-import com.college_advisor.service.agent.ConversationMessage;
 import com.college_advisor.service.graph.state.MainState;
+import dev.langchain4j.model.chat.ChatModel;
 import org.bsc.langgraph4j.action.NodeAction;
 
-import java.util.List;
 import java.util.Map;
 
 public class ClarifyNode implements NodeAction<MainState> {
 
-    private final GeminiAgentClient agentClient;
+    private final ChatModel model;
 
-    public ClarifyNode(GeminiAgentClient agentClient) {
-        this.agentClient = agentClient;
+    public ClarifyNode(ChatModel model) {
+        this.model = model;
     }
 
     /** 骨架 / 测试用无参构造器 */
@@ -25,7 +23,7 @@ public class ClarifyNode implements NodeAction<MainState> {
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[clarify] executing");
 
-        if (agentClient == null) {
+        if (model == null) {
             return Map.of("response", "stub: clarify 回复", "nodeHistory", "clarify");
         }
 
@@ -34,13 +32,10 @@ public class ClarifyNode implements NodeAction<MainState> {
                 + "Ask them exactly one short clarifying question to understand what they need.\n"
                 + "Do not answer the question. Do not explain yourself. Just ask the question.";
 
-        var response = agentClient.chat(
-                List.of(ConversationMessage.user(prompt)),
-                List.of()
-        );
+        String response = model.chat(prompt);
 
         return Map.of(
-                "response",    response.getText(),
+                "response",    response,
                 "nodeHistory", "clarify"
         );
     }

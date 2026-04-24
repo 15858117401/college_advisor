@@ -6,6 +6,12 @@ import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.Reco
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SchedulerNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SubgraphOutputNode;
 import com.college_advisor.service.graph.state.SubgraphState;
+import com.college_advisor.service.tools.CourseDataTools;
+import com.college_advisor.service.tools.CourseSectionTools;
+import com.college_advisor.service.tools.GraduationTools;
+import com.college_advisor.service.tools.ProfessorRatingTools;
+import com.college_advisor.service.tools.SkillTools;
+import dev.langchain4j.model.chat.ChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.StateGraph;
 
@@ -18,9 +24,25 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 public class ExecutionSubgraph {
 
+    /** Stub build — all sub-agents use no-arg constructors (no DB, no LLM calls). */
     public static CompiledGraph<SubgraphState> build() throws Exception {
         return build(new DispatcherNode(), new RecommenderNode(),
                 new SchedulerNode(), new CoursePlannerNode(), new SubgraphOutputNode());
+    }
+
+    /** Production build — RecommenderNode backed by langchain4j AiServices. */
+    public static CompiledGraph<SubgraphState> build(
+            ChatModel model,
+            CourseDataTools courseData,
+            CourseSectionTools sections,
+            GraduationTools graduation,
+            ProfessorRatingTools profRating,
+            SkillTools skill) throws Exception {
+        return build(new DispatcherNode(),
+                new RecommenderNode(model, courseData, sections, graduation, profRating, skill),
+                new SchedulerNode(),
+                new CoursePlannerNode(),
+                new SubgraphOutputNode());
     }
 
     private static CompiledGraph<SubgraphState> build(

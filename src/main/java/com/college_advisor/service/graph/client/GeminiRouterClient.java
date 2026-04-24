@@ -1,15 +1,8 @@
 package com.college_advisor.service.graph.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.Set;
 
 public class GeminiRouterClient {
@@ -17,21 +10,15 @@ public class GeminiRouterClient {
     private static final Set<String> VALID_ROUTES =
             Set.of("clarify", "simple_task", "build_single_plan", "planner");
 
-    private static final String ENDPOINT_TEMPLATE =
-            "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
-
-    private final String apiKey;
-    private final String modelName;
-    private final HttpClient httpClient;
-    private final ObjectMapper mapper;
+    private final ChatModel model;
 
     public GeminiRouterClient(String apiKey, String modelName) {
-        this.apiKey     = apiKey;
-        this.modelName  = modelName;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+        this.model = GoogleAiGeminiChatModel.builder()
+                .apiKey(apiKey)
+                .modelName(modelName)
+                .temperature(0.0)
+                .maxOutputTokens(800)
                 .build();
-        this.mapper = new ObjectMapper();
     }
 
     /**
@@ -40,60 +27,12 @@ public class GeminiRouterClient {
      */
     public String classify(String userInput) {
         try {
-            return callGemini(userInput);
+            String response = model.chat(buildPrompt(userInput));
+            return parseRoute(response);
         } catch (Exception e) {
             System.err.println("[GeminiRouterClient] classification failed, defaulting to simple_task: " + e.getMessage());
             return "simple_task";
         }
-    }
-
-    private String callGemini(String userInput) throws Exception {
-        String url  = String.format(ENDPOINT_TEMPLATE, modelName, apiKey);
-        String body = buildRequestBody(userInput);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> response =
-                httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-        if (response.statusCode() != 200) {
-            System.err.println("[GeminiRouterClient] HTTP " + response.statusCode() + ": " + response.body());
-            return "simple_task";
-        }
-
-        return parseRoute(response.body());
-    }
-
-    private String buildRequestBody(String userInput) throws Exception {
-        String promptText = buildPrompt(userInput);
-
-        // Use ObjectMapper to safely handle all characters in userInput
-        ObjectNode root = mapper.createObjectNode();
-
-        ObjectNode part = mapper.createObjectNode();
-        part.put("text", promptText);
-
-        ArrayNode parts = mapper.createArrayNode();
-        parts.add(part);
-
-        ObjectNode content = mapper.createObjectNode();
-        content.set("parts", parts);
-
-        ArrayNode contents = mapper.createArrayNode();
-        contents.add(content);
-        root.set("contents", contents);
-
-        ObjectNode genConfig = mapper.createObjectNode();
-        genConfig.put("temperature", 0);
-        genConfig.put("maxOutputTokens", 800);  // CoT reasoning output needs room
-        root.set("generationConfig", genConfig);
-
-        return mapper.writeValueAsString(root);
     }
 
     private String buildPrompt(String userInput) {
@@ -169,15 +108,8 @@ public class GeminiRouterClient {
         return rules + "QUERY\n\"" + userInput + "\"";
     }
 
-    private String parseRoute(String responseBody) throws Exception {
-        JsonNode root = mapper.readTree(responseBody);
-        String raw = root
-                .path("candidates").get(0)
-                .path("content")
-                .path("parts").get(0)
-                .path("text")
-                .asText("")
-                .toLowerCase();
+    private String parseRoute(String responseText) {
+        String raw = responseText.toLowerCase();
 
         // CoT output looks like "reasoning: ...\ncategory: simple_task"
         // Extract the value after the last "category:" occurrence

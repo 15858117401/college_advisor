@@ -1,12 +1,13 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.SingleTaskNode;
 
-import com.college_advisor.service.agent.ConversationMessage;
-import com.college_advisor.service.graph.client.GeminiAgentClient;
-import com.college_advisor.service.graph.client.GeminiAgentResponse;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -25,23 +26,23 @@ public class SingleTaskNode implements NodeAction<MainState> {
             - "course_planner" : map out a single or multi-semester degree plan to meet graduation requirements
 
             Output format:
-            
+
               "id": "t1",
               "taskType": "<recommender|scheduler|course_planner>",
               "goal": "<one specific actionable sentence>",
               "constraints": ["<constraint>"]
-         
+
 
             Rules:
             - "goal" must be specific and actionable, derived directly from the student's request.
             - "constraints" captures hard limits or filters (can be empty []).
             """;
 
-    private final GeminiAgentClient agentClient;
+    private final ChatModel model;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public SingleTaskNode(GeminiAgentClient agentClient) {
-        this.agentClient = agentClient;
+    public SingleTaskNode(ChatModel model) {
+        this.model = model;
     }
 
     public SingleTaskNode() {
@@ -52,16 +53,19 @@ public class SingleTaskNode implements NodeAction<MainState> {
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[build_single_plan] executing");
 
-        if (agentClient == null) {
+        if (model == null) {
             Plan stub = new Plan(List.of(List.of(new PlanTask(
                     "t1", "recommender", state.userInput(), List.of()))));
             return Map.of("taskContext", state.taskContext().withPlan(stub), "nodeHistory", "build_single_plan");
         }
 
-        List<ConversationMessage> messages = List.of(ConversationMessage.user(state.userInput()));
-        GeminiAgentResponse response = agentClient.chat(messages, List.of(), SYSTEM_PROMPT);
+        var response = model.chat(ChatRequest.builder()
+                .messages(List.of(
+                        SystemMessage.from(SYSTEM_PROMPT),
+                        UserMessage.from(state.userInput())))
+                .build());
 
-        Plan plan = parsePlan(response.getText(), state.userInput());
+        Plan plan = parsePlan(response.aiMessage().text(), state.userInput());
         System.out.println("[build_single_plan] plan: " + mapper.writeValueAsString(plan));
         return Map.of("taskContext", state.taskContext().withPlan(plan), "nodeHistory", "build_single_plan");
     }
