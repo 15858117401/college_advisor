@@ -16,41 +16,69 @@ public class MultiTaskNode implements NodeAction<MainState> {
 
     private static final String SYSTEM_PROMPT = """
             You are a task planner for a college advising system.
-            Given a student request with multiple advising goals, produce a JSON plan with multiple tasks.
+            Given a student request with multiple advising goals, decompose it into a JSON plan.
             Output ONLY valid JSON — no markdown fences, no explanation.
 
-            Available task types:
-            - "recommender"    : recommend courses based on interests, background, or GPA
-            - "scheduler"      : build a conflict-free schedule given specific courses, sections, or time constraints
-            - "course_planner" : single or multi-semester degree planning to meet graduation requirements
+            === AGENTS ===
 
-            JSON schema:
-            {
-              "tasks": [
-                {
-                  "id": "t1",
-                  "taskType": "<recommender|scheduler|course_planner>",
-                  "goal": "<specific actionable sentence>",
-                  "constraints": ["<constraint>"],
-                  "dependsOn": []
-                },
-                {
-                  "id": "t2",
-                  "taskType": "...",
-                  "goal": "...",
-                  "constraints": [],
-                  "dependsOn": ["t1"]
-                }
-              ]
-            }
+            "recommender"
+              What it does: Searches the course catalog using the student's stated interests,
+              academic background, major, or GPA target. Reads course descriptions, difficulty
+              ratings, and average GPA data to surface the best-fit options.
+              Input it needs: student preferences or goals (e.g. "interested in machine learning",
+              "want an easy elective", "need to raise GPA").
+              Output it produces: a ranked list of specific course codes with one-sentence
+              justifications for each recommendation.
+
+            "scheduler"
+              What it does: Takes a list of specific course codes and looks up all available
+              sections (CRN, meeting days, times, instructor). Checks every combination for
+              time conflicts and builds the most balanced conflict-free weekly timetable.
+              Input it needs: specific course codes — it CANNOT work without them.
+              If the student has not named courses, a "recommender" task MUST run first in the
+              same chain so the scheduler receives the recommended codes as its input.
+              Output it produces: a weekly schedule table with CRN, days, times, and instructor
+              for each course.
+
+            "course_planner"
+              What it does: Retrieves the official graduation requirements for the student's
+              major (required courses, credit minimums, elective rules) and the prerequisite
+              chain for each required course. Lays out a semester-by-semester sequence that
+              satisfies all requirements in the correct prerequisite order.
+              Input it needs: the student's major or degree goal and optionally courses already
+              completed.
+              Output it produces: a multi-semester degree plan with courses assigned per
+              semester and notes on prerequisite ordering and expected workload.
+
+            === CHAIN STRUCTURE ===
+
+            The plan is a list of chains. Each chain is a list of tasks.
+            - Tasks inside the SAME chain run sequentially — each task receives the output of the
+              previous task as additional context.
+            - Tasks in SEPARATE chains run independently (in parallel).
+
+            Use the SAME chain when one task needs the other's output.
+            Use SEPARATE chains when the tasks are fully independent of each other.
+
+            Examples:
+            "Recommend courses then build my schedule"
+            → recommender must run first, scheduler needs its output → SAME chain:
+            {"chains": [[
+              {"id":"t1","taskType":"recommender","goal":"...","constraints":[]},
+              {"id":"t2","taskType":"scheduler","goal":"...","constraints":[]}
+            ]]}
+
+            "Recommend electives and also plan my full degree"
+            → two independent goals → SEPARATE chains:
+            {"chains": [
+              [{"id":"t1","taskType":"recommender","goal":"...","constraints":[]}],
+              [{"id":"t2","taskType":"course_planner","goal":"...","constraints":[]}]
+            ]}
 
             Rules:
-            - Each task gets a unique id ("t1", "t2", ...).
-            - "goal" must be specific and actionable, derived from the student's request.
-            - "constraints" captures quantitative limits or filters (can be empty []).
-            - "dependsOn" lists IDs of tasks that MUST complete before this one.
-            - Only add a dependency when the task genuinely needs the output of another task.
-            - Tasks with no dependencies can run immediately — list them first.
+            - Each task gets a unique id starting from "t1".
+            - "goal" must be specific and actionable, derived directly from the student's request.
+            - "constraints" captures hard limits or filters (e.g. "no 8am classes") — can be [].
             """;
 
     private final GeminiAgentClient agentClient;
@@ -69,9 +97,9 @@ public class MultiTaskNode implements NodeAction<MainState> {
         System.out.println("[planner] executing");
 
         if (agentClient == null) {
-            Plan stub = new Plan(List.of(new PlanTask(
-                    "t1", "recommender", state.userInput(), List.of(), List.of())));
-            return Map.of("plan", stub, "nodeHistory", "planner");
+            Plan stub = new Plan(List.of(List.of(new PlanTask(
+                    "t1", "recommender", state.userInput(), List.of()))));
+            return Map.of("taskContext", state.taskContext().withPlan(stub), "nodeHistory", "planner");
         }
 
         List<ConversationMessage> messages = List.of(ConversationMessage.user(state.userInput()));
@@ -79,7 +107,7 @@ public class MultiTaskNode implements NodeAction<MainState> {
 
         Plan plan = parsePlan(response.getText(), state.userInput());
         System.out.println("[planner] plan: " + mapper.writeValueAsString(plan));
-        return Map.of("plan", plan, "nodeHistory", "planner");
+        return Map.of("taskContext", state.taskContext().withPlan(plan), "nodeHistory", "planner");
     }
 
     public String route(MainState state) throws Exception {
@@ -89,11 +117,23 @@ public class MultiTaskNode implements NodeAction<MainState> {
 
     private Plan parsePlan(String text, String fallbackUserInput) {
         try {
-            return Plan.fromJson(text, mapper);
+            String cleaned = stripFences(text);
+            return mapper.readValue(cleaned, Plan.class);
         } catch (Exception e) {
             System.err.println("[planner] failed to parse plan JSON, using fallback: " + e.getMessage());
-            return new Plan(List.of(new PlanTask(
-                    "t1", "recommender", fallbackUserInput, List.of(), List.of())));
+            return new Plan(List.of(List.of(new PlanTask(
+                    "t1", "recommender", fallbackUserInput, List.of()))));
         }
+    }
+
+    private static String stripFences(String text) {
+        if (text == null) return "{}";
+        String s = text.strip();
+        if (s.startsWith("```")) {
+            int start = s.indexOf('\n');
+            int end   = s.lastIndexOf("```");
+            if (start >= 0 && end > start) return s.substring(start + 1, end).strip();
+        }
+        return s;
     }
 }

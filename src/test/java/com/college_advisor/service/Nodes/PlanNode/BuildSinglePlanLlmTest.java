@@ -5,6 +5,7 @@ import com.college_advisor.service.graph.client.GeminiAgentClient;
 import com.college_advisor.service.graph.client.GeminiRouterClient;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
+import com.college_advisor.service.graph.state.PlanTask;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,18 +56,16 @@ class BuildSinglePlanLlmTest {
     void shouldProduceValidPlan(String userInput) throws Exception {
         MainState state = graph.invoke(Map.of("userInput", userInput)).get();
 
-        Plan plan = state.plan();
-        assertNotNull(plan, "plan 不应为 null");
-        assertFalse(plan.tasks().isEmpty(), "plan 不应为空");
-        assertEquals(1, plan.tasks().size(), "single plan 应恰好有 1 个 task");
+        Plan plan = state.taskContext().plan();
+        assertNotNull(plan, "plan should not be null");
+        assertEquals(1, plan.chains().size(), "single plan should have exactly 1 chain");
+        assertEquals(1, plan.chains().get(0).size(), "single plan chain should have exactly 1 task");
 
-        var task = plan.tasks().get(0);
-        assertEquals("t1", task.id(), "id 应为 t1");
+        PlanTask task = plan.chains().get(0).get(0);
+        assertEquals("t1", task.id());
         assertTrue(VALID_TASK_TYPES.contains(task.taskType()),
-                "taskType 应为 recommender/scheduler/course_planner，实际: " + task.taskType());
-        assertNotNull(task.goal());
-        assertFalse(task.goal().isBlank(), "goal 不应为空");
-        assertTrue(task.dependsOn().isEmpty(), "single plan 的 dependsOn 应为空");
+                "taskType should be recommender/scheduler/course_planner, got: " + task.taskType());
+        assertFalse(task.goal().isBlank(), "goal should not be blank");
 
         System.out.println("Q:           " + userInput);
         System.out.println("taskType:    " + task.taskType());

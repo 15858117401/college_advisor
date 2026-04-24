@@ -1,7 +1,7 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 
 import com.college_advisor.service.agent.ReactAgent;
-import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.graph.state.PlanTask;
 import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.action.NodeAction;
@@ -9,7 +9,7 @@ import org.bsc.langgraph4j.action.NodeAction;
 import java.util.List;
 import java.util.Map;
 
-public class SchedulerNode implements NodeAction<MainState> {
+public class SchedulerNode implements NodeAction<SubgraphState> {
 
     private static final String SYSTEM_PROMPT = """
             You are a course scheduling specialist for a statistics department.
@@ -31,7 +31,7 @@ public class SchedulerNode implements NodeAction<MainState> {
     }
 
     @Override
-    public Map<String, Object> apply(MainState state) throws Exception {
+    public Map<String, Object> apply(SubgraphState state) throws Exception {
         System.out.println("[scheduler] executing");
 
         String taskId = state.currentTaskId();
@@ -55,12 +55,12 @@ public class SchedulerNode implements NodeAction<MainState> {
         );
     }
 
-    public String route(MainState state) throws Exception {
+    public String route(SubgraphState state) throws Exception {
         return allTasksDone(state) ? "subgraph_output" : "dispatcher";
     }
 
-    private PlanTask findTask(MainState state, String taskId) {
-        return state.plan().tasks().stream()
+    private PlanTask findTask(SubgraphState state, String taskId) {
+        return state.plan().chains().stream().flatMap(List::stream)
                 .filter(t -> t.id().equals(taskId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Task not found: " + taskId));
@@ -71,8 +71,8 @@ public class SchedulerNode implements NodeAction<MainState> {
         return SYSTEM_PROMPT + "\nConstraints: " + String.join("; ", task.constraints());
     }
 
-    private boolean allTasksDone(MainState state) {
+    private boolean allTasksDone(SubgraphState state) {
         List<String> completed = state.completedTaskIds();
-        return state.plan().tasks().stream().allMatch(t -> completed.contains(t.id()));
+        return state.plan().chains().stream().flatMap(List::stream).allMatch(t -> completed.contains(t.id()));
     }
 }

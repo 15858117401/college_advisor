@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.Serializable;
 import java.util.List;
 
-public record Plan(List<PlanTask> tasks) implements Serializable {
+public record Plan(List<List<PlanTask>> chains) implements Serializable {
 
     /** Parses a JSON string into a Plan. Strips markdown fences if present. */
     public static Plan fromJson(String json, ObjectMapper mapper) throws Exception {

@@ -1,6 +1,6 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 
-import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
 import org.bsc.langgraph4j.action.NodeAction;
@@ -8,32 +8,36 @@ import org.bsc.langgraph4j.action.NodeAction;
 import java.util.List;
 import java.util.Map;
 
-public class DispatcherNode implements NodeAction<MainState> {
+public class DispatcherNode implements NodeAction<SubgraphState> {
 
     @Override
-    public Map<String, Object> apply(MainState state) throws Exception {
+    public Map<String, Object> apply(SubgraphState state) throws Exception {
         PlanTask ready = findReadyTask(state);
         System.out.println("[dispatcher] dispatching: " + ready.id() + " (" + ready.taskType() + ")");
         return Map.of("currentTaskId", ready.id(), "nodeHistory", "dispatcher");
     }
 
-    public String route(MainState state) throws Exception {
+    public String route(SubgraphState state) throws Exception {
         String taskId = state.currentTaskId();
-        return state.plan().tasks().stream()
+        return state.plan().chains().stream()
+                .flatMap(List::stream)
                 .filter(t -> t.id().equals(taskId))
                 .findFirst()
                 .map(PlanTask::taskType)
                 .orElse("subgraph_output");
     }
 
-    private PlanTask findReadyTask(MainState state) {
-        Plan plan = state.plan();
+    private PlanTask findReadyTask(SubgraphState state) {
         List<String> completed = state.completedTaskIds();
-        return plan.tasks().stream()
-                .filter(t -> !completed.contains(t.id()))
-                .filter(t -> completed.containsAll(t.dependsOn()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "[dispatcher] no ready task found — completed: " + completed));
+        for (List<PlanTask> chain : state.plan().chains()) {
+            for (int i = 0; i < chain.size(); i++) {
+                PlanTask task = chain.get(i);
+                if (completed.contains(task.id())) continue;
+                boolean prevDone = (i == 0) || completed.contains(chain.get(i - 1).id());
+                if (prevDone) return task;
+                break;
+            }
+        }
+        throw new IllegalStateException("[dispatcher] no ready task found — completed: " + completed);
     }
 }

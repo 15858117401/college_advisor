@@ -3,6 +3,7 @@ package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.Executio
 import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
 import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.action.NodeAction;
@@ -11,7 +12,7 @@ import java.util.Map;
 
 public class ExecutionSubgraphNode implements NodeAction<MainState> {
 
-    private final CompiledGraph<MainState> subgraph;
+    private final CompiledGraph<SubgraphState> subgraph;
 
     /** Skeleton / test mode. */
     public ExecutionSubgraphNode() throws Exception {
@@ -26,12 +27,12 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
     @Override
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[execution_subgraph] executing");
-        MainState result = subgraph.invoke(
-                Map.of("userInput", state.userInput(),
-                       "plan",      state.plan())
+        SubgraphState result = subgraph.invoke(
+                Map.of("plan",      state.taskContext().plan(),
+                       "userInput", state.userInput())
         ).get();
         return Map.of(
-                "response",    result.response(),
+                "taskContext", state.taskContext().withResult(result.response()),
                 "nodeHistory", "execution_subgraph"
         );
     }

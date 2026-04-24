@@ -17,9 +17,9 @@ public class MainState extends AgentState {
 
     static {
         SCHEMA = new HashMap<>();
-        SCHEMA.put("errorContext",      Channels.base(ErrorContext::new));
-        SCHEMA.put("nodeHistory",       Channels.appender(ArrayList::new));
-        SCHEMA.put("completedTaskIds",  Channels.appender(ArrayList::new));
+        SCHEMA.put("errorContext",     Channels.base(ErrorContext::new));
+        SCHEMA.put("nodeHistory",      Channels.appender(ArrayList::new));
+        SCHEMA.put("taskContext",      Channels.base((java.util.function.Supplier<TaskContext>) TaskContext::new));
     }
 
     public MainState(Map<String, Object> initData) {
@@ -43,26 +43,24 @@ public class MainState extends AgentState {
         return this.<String>value("userInput").orElse("");
     }
 
+    public TaskContext taskContext() {
+        return this.<TaskContext>value("taskContext").orElseGet(TaskContext::new);
+    }
+
+    /** Convenience accessor — reads through taskContext. */
     public Plan plan() {
-        return this.<Plan>value("plan").orElseGet(() -> new Plan(List.of()));
+        return taskContext().plan();
     }
 
     public String currentTaskId() {
         return this.<String>value("currentTaskId").orElse("");
     }
 
-    @SuppressWarnings("unchecked")
-    public List<String> completedTaskIds() {
-        return this.<List<String>>value("completedTaskIds").orElseGet(ArrayList::new);
-    }
-
     public ErrorContext errorContext() {
         return this.<ErrorContext>value("errorContext").orElseGet(ErrorContext::new);
     }
 
-    /** 便捷方法：所有节点的 route() 用 state.currentError() != null 检查错误，不用改 */
     public ErrorInfo currentError() {
         return errorContext().currentError();
     }
-
 }

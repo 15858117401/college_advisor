@@ -6,7 +6,7 @@ import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.Disp
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.RecommenderNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SchedulerNode;
 import com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes.SubgraphOutputNode;
-import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.tools.ToolRegistry;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.StateGraph;
@@ -21,13 +21,13 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 public class ExecutionSubgraph {
 
     /** Skeleton / test mode — all stub nodes. */
-    public static CompiledGraph<MainState> build() throws Exception {
+    public static CompiledGraph<SubgraphState> build() throws Exception {
         return build(new DispatcherNode(), new RecommenderNode(),
                 new SchedulerNode(), new CoursePlannerNode(), new SubgraphOutputNode());
     }
 
     /** Production mode — ReactAgent-backed sub-agents. */
-    public static CompiledGraph<MainState> build(ReactAgent reactAgent, ToolRegistry toolRegistry)
+    public static CompiledGraph<SubgraphState> build(ReactAgent reactAgent, ToolRegistry toolRegistry)
             throws Exception {
         return build(new DispatcherNode(),
                 new RecommenderNode(reactAgent, toolRegistry),
@@ -36,12 +36,12 @@ public class ExecutionSubgraph {
                 new SubgraphOutputNode());
     }
 
-    private static CompiledGraph<MainState> build(
+    private static CompiledGraph<SubgraphState> build(
             DispatcherNode dispatcher, RecommenderNode recommender,
             SchedulerNode scheduler, CoursePlannerNode coursePlanner,
             SubgraphOutputNode output) throws Exception {
 
-        return new StateGraph<>(MainState.SCHEMA, MainState::new)
+        return new StateGraph<>(SubgraphState.SCHEMA, SubgraphState::new)
                 .addNode("dispatcher",      node_async(dispatcher))
                 .addNode("recommender",     node_async(recommender))
                 .addNode("scheduler",       node_async(scheduler))

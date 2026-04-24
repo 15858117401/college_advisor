@@ -7,6 +7,5 @@ public record PlanTask(
         String id,
         String taskType,
         String goal,
-        List<String> constraints,
-        List<String> dependsOn
+        List<String> constraints
 ) implements Serializable {}
