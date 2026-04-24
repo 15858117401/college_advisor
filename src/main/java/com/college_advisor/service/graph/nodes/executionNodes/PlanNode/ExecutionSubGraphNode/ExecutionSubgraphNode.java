@@ -2,6 +2,8 @@ package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.Executio
 
 import com.college_advisor.service.agent.ReactAgent;
 import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.tools.ToolRegistry;
@@ -31,6 +33,16 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
                 Map.of("plan",      state.taskContext().plan(),
                        "userInput", state.userInput())
         ).get();
+
+        if (result.currentError() != null) {
+            ErrorInfo inner = result.currentError();
+            ErrorInfo err = new ErrorInfo("execution_subgraph", inner.type, inner.message, false);
+            return Map.of(
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "fatal_error"),
+                    "nodeHistory",  "execution_subgraph"
+            );
+        }
+
         String subgraphResponse = result.response();
         return Map.of(
                 "response",    subgraphResponse,
@@ -40,7 +52,7 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
     }
 
     public String route(MainState state) throws Exception {
-        if (state.currentError() != null) return "error_handler";
+        if (state.currentError() != null) return "fatal_error";
         return "output";
     }
 }
