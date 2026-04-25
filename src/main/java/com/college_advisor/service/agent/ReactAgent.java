@@ -9,6 +9,8 @@ import dev.langchain4j.service.AiServices;
  */
 public class ReactAgent {
 
+    private static final int DEFAULT_MAX_TOOL_CALLS = 8;
+
     /**
      * 行为规范 prompt，所有调用方共享。只描述工具使用规则，不涉及任何业务领域。
      * 调用方通过构造器注入自己的领域 prompt。
@@ -43,13 +45,20 @@ public class ReactAgent {
                 .chatModel(model)
                 .tools(tools)
                 .systemMessageProvider(id -> systemPrompt)
+                .maxSequentialToolsInvocations(DEFAULT_MAX_TOOL_CALLS)
                 .build();
     }
 
     /**
      * 执行一次完整的 ReAct 循环（langchain4j 内部管理工具调用）。
+     * 超出工具调用上限或发生错误时返回友好的 fallback 消息。
      */
     public String run(String userInput) {
-        return agent.chat(userInput);
+        try {
+            return agent.chat(userInput);
+        } catch (Exception e) {
+            System.out.println("[ReactAgent] tool call limit exceeded or error, returning fallback: " + e.getMessage());
+            return "抱歉，处理您的请求时超出了工具调用上限，请尝试更简单的问题。";
+        }
     }
 }
