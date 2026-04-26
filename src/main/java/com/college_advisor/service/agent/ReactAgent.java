@@ -29,6 +29,7 @@ public class ReactAgent {
             """;
 
     private final CollegeAdvisorAgent agent;
+    private final TerminateTool terminateTool;
 
     public ReactAgent(ChatModel model, Object... tools) {
         this(model, null, tools);
@@ -43,8 +44,9 @@ public class ReactAgent {
                 ? BASE_SYSTEM_PROMPT
                 : BASE_SYSTEM_PROMPT + "\n" + additionalPrompt;
 
+        this.terminateTool = new TerminateTool();
         List<Object> allTools = new ArrayList<>(Arrays.asList(tools));
-        allTools.add(new TerminateTool());
+        allTools.add(this.terminateTool);
 
         this.agent = AiServices.builder(CollegeAdvisorAgent.class)
                 .chatModel(model)
@@ -63,6 +65,10 @@ public class ReactAgent {
         for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
             try {
                 String result = agent.chat(userInput);
+                // If agent.chat() returned "" the LLM put its answer in terminate() instead
+                if ((result == null || result.isBlank()) && terminateTool.getCapturedAnswer() != null) {
+                    result = terminateTool.getCapturedAnswer();
+                }
                 return ReactResult.ok(result);
             } catch (Exception e) {
                 if (isTransient(e) && attempt < MAX_RETRIES) {

@@ -25,17 +25,40 @@ class CollegeAdvisorApplicationTests {
     void contextLoads() {
     }
 
-    @ParameterizedTest(name = "[full spring] \"{0}\"")
-    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#simpleTaskInputs")
-//    @MethodSource("com.college_advisor.service.Nodes.ClarifyNode.ClarifyNodeLlmTest#clarifyInputs")
-//    @MethodSource("TODO: build_single_plan inputs")
-//    @MethodSource("TODO: planner inputs")
-    void shouldProduceNonEmptyResponse(String input) throws Exception {
+    private MainState ask(String input) throws Exception {
         MainState state = graph.invoke(Map.of("userInput", input)).get();
         System.out.println("Q: " + input);
         System.out.println("A: " + state.response());
         System.out.println("---");
+        return state;
+    }
+
+    private void assertNonEmpty(MainState state) {
         assertNotNull(state.response());
         assertFalse(state.response().isBlank());
+    }
+
+    @ParameterizedTest(name = "[simple_task] \"{0}\"")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#simpleTaskInputs")
+    void simpleTask(String input) throws Exception {
+        assertNonEmpty(ask(input));
+    }
+
+    @ParameterizedTest(name = "[clarify] \"{0}\"")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#clarifyInputs")
+    void clarify(String input) throws Exception {
+        assertNonEmpty(ask(input));
+    }
+
+    @ParameterizedTest(name = "[build_single_plan] \"{0}\"")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#buildSinglePlanInputs")
+    void buildSinglePlan(String input) throws Exception {
+        assertNonEmpty(ask(input));
+    }
+
+    @ParameterizedTest(name = "[planner] \"{0}\"")
+    @MethodSource("com.college_advisor.service.Nodes.router.RouterLlmTest#plannerInputs")
+    void planner(String input) throws Exception {
+        assertNonEmpty(ask(input));
     }
 }
