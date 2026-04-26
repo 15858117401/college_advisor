@@ -43,7 +43,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./mvnw test -Dtest=ClarifyNodeLlmTest
 
 # Full sub-agent pipeline test (hits Gemini API + Supabase DB, slow)
-./mvnw test -Dtest=RecommenderLlmTest
+./mvnw test -Dtest=RecommenderSingleTaskLlmTest
+
+# Scheduler full pipeline test (hits Gemini API + Supabase DB, slow)
+./mvnw test -Dtest=SchedulerLlmTest
+
+# CoursePlanner full pipeline test (hits Gemini API + Supabase DB, slow)
+./mvnw test -Dtest=CoursePlannerLlmTest
 ```
 
 ## Architecture
@@ -104,7 +110,9 @@ return Map.of("response", result.content(), "nodeHistory", "node_name");
 - Each node passes its own `SYSTEM_PROMPT` as `additionalPrompt` — appended after `BASE_SYSTEM_PROMPT`
 - `DEFAULT_MAX_TOOL_CALLS = 10`
 
-Nodes using this pattern: `SimpleTaskNode`, `RecommenderNode`. Future nodes (`SchedulerNode`, `CoursePlannerNode`) must follow the same pattern.
+Nodes using this pattern: `SimpleTaskNode`, `RecommenderNode`, `SchedulerNode`.
+
+**Exception — `CoursePlannerNode`**: uses `AiServices` directly (no `ReactAgent`, no `TerminateTool`) because the LLM was routing its final answer through `terminate()` arguments, causing `agent.chat()` to return an empty string. The SYSTEM_PROMPT instructs "Call exactly TWO tools" to prevent runaway tool call loops. Error handling mirrors the same pattern (catch → set `errorContext`).
 
 ### ExecutionSubgraph (`service/graph/nodes/executionNodes/ExecutionSubgraph`)
 
@@ -118,7 +126,9 @@ START → dispatcher → {recommender | scheduler | course_planner}
                           END
 ```
 
-`DispatcherNode` picks the next ready task and writes `currentTaskId`. Each sub-agent node processes the task `goal`, appends a `TaskResult`, then routes back to `dispatcher` or `subgraph_output`. `SchedulerNode` and `CoursePlannerNode` are stubs.
+`DispatcherNode` picks the next ready task and writes `currentTaskId`. Each sub-agent node processes the task `goal`, appends a `TaskResult`, then routes back to `dispatcher` or `subgraph_output`. All three sub-agent nodes (`RecommenderNode`, `SchedulerNode`, `CoursePlannerNode`) are fully implemented.
+
+**STAT 400 section types**: Only course in the DB with separate `Lecture` and `Discussion` section_types — the scheduler must include CRNs for both. `SchedulerNode.SYSTEM_PROMPT` documents this explicitly.
 
 ### Tools (`service/tools/`)
 
@@ -126,7 +136,7 @@ Six domain classes with `@Tool` annotations — langchain4j generates schemas au
 
 | Class | Tools | Dependencies |
 |-------|-------|-------------|
-| `CourseDataTools` | `searchCourses`, `getCourseDetails`, `filterCourses`, `findAvailableCourses`, `findCoursesByPrerequisite`, `findCoursesByInstructor` | `JdbcTemplate` + `GeminiEmbeddingClient` |
+| `CourseDataTools` | `searchCourses`, `getCourseDetails`, `filterCourses`, `findAvailableCourses`, `findCoursesByPrerequisite`, `findCoursesByInstructor`, `getPrerequisiteChain` | `JdbcTemplate` + `GeminiEmbeddingClient` |
 | `CourseSectionTools` | `getCourseSections` | `JdbcTemplate` |
 | `GraduationTools` | `getGraduationRequirements` | `JdbcTemplate` |
 | `ProfessorRatingTools` | `searchRateMyProfessor`, `searchReddit` | `TavilyClient` |
@@ -150,12 +160,15 @@ Static strategy documents loaded at runtime by `SkillTools.loadSkill()`. Two ski
 | `errorContext` | `base` | `ErrorContext` |
 | `nodeHistory` | `appender` | `List<String>` |
 | `taskContext` | `base` | `TaskContext` |
+| `userPreferences` | `base` | `UserPreferences` |
 
 Dynamic fields (no channel registration): `userInput`, `routeDecision`, `response`, `currentTaskId`.
 
 `TaskContext` is immutable and `Serializable`: wraps `plan` + `result`. Update via `state.taskContext().withPlan(...)` or `.withResult(...)`.
 
-**`SubgraphState`** extends `AgentState` — used exclusively within `ExecutionSubgraph`. Registered channels: `errorContext` (base), `taskResults` (appender), `nodeHistory` (appender), `plan` (base). Dynamic fields: `userInput`, `currentTaskId`.
+`UserPreferences` is a `Serializable` record of seven optional scheduling/course preferences, each wrapped in `PreferenceField<T>` which tracks `value` + `autoFilled`. `autoFilled=true` means the planner inferred a default (may be silently relaxed); `autoFilled=false` means the student stated it explicitly (notify before relaxing). Fields: `noEarlierThan`, `noLaterThan`, `avoidDays`, `noMandatoryAttendance`, `workload`, `difficulty`, `minGpa`. Use `UserPreferences.empty()` as the default.
+
+**`SubgraphState`** extends `AgentState` — used exclusively within `ExecutionSubgraph`. Registered channels: `errorContext` (base), `taskResults` (appender), `nodeHistory` (appender), `plan` (base), `userPreferences` (base). Dynamic fields: `userInput`, `currentTaskId`.
 
 `Plan` is `record Plan(List<List<PlanTask>> chains)`. Outer list = parallel chains; within each chain tasks run sequentially. `PlanTask` fields: `id`, `taskType` (`recommender` | `scheduler` | `course_planner`), `goal`, `constraints`. Both implement `Serializable`.
 
@@ -191,7 +204,7 @@ Properties in `application-local.properties`:
 
 - `GraphSkeletonTest` — no Spring, no network; `build(forceRoute)` with stub nodes. Run first for any new node.
 - `SimpleTaskMockedRouterTest` — no Spring; stub router + real `ChatModel` + real DB.
-- `SimpleTaskLlmTest` / `RecommenderLlmTest` — no Spring; full production pipeline with real router + real DB.
+- `SimpleTaskLlmTest` / `RecommenderSingleTaskLlmTest` / `SchedulerLlmTest` / `CoursePlannerLlmTest` — no Spring; full production pipeline with real router + real DB.
 - `BuildSinglePlanLlmTest` / `MultiTaskPlanLlmTest` — no Spring, no DB; tests plan generation only.
 - `CollegeAdvisorApplicationTests` — full Spring context, requires `@ActiveProfiles("local")` and running DB.
 
