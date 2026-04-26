@@ -76,25 +76,35 @@ Every request enters `router`, which calls Gemini to classify intent, then branc
 
 Error path: any node sets `currentError` in state → `ErrorHandlerNode` → retry or `FatalErrorNode` → END.
 
-### langchain4j AiServices pattern
+### ReactAgent pattern (`service/agent/ReactAgent.java`)
 
-Every tool-using node builds its own `CollegeAdvisorAgent` proxy via `AiServices.builder()`:
+All tool-using nodes go through `ReactAgent` — the single error-management layer. Nodes never build `AiServices` directly.
 
 ```java
-this.agent = AiServices.builder(CollegeAdvisorAgent.class)
-        .chatModel(model)
-        .tools(courseData, sections, graduation, profRating)
-        .systemMessageProvider(id -> SYSTEM_PROMPT)
-        .build();
+// In node constructor
+this.reactAgent = new ReactAgent(model, SYSTEM_PROMPT, courseData, sections, graduation, profRating);
+
+// In apply()
+ReactResult result = reactAgent.run(state.userInput());
+if (!result.success()) {
+    ErrorInfo err = new ErrorInfo("node_name", "AGENT_ERROR", result.error(), true);
+    return Map.of("errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                  "nodeHistory", "node_name");
+}
+return Map.of("response", result.content(), "nodeHistory", "node_name");
 ```
 
-`CollegeAdvisorAgent` is a single-method interface: `String chat(@UserMessage String userInput)`. Each node supplies its own `SYSTEM_PROMPT` constant inline (never in files). langchain4j owns the tool-call loop internally.
+`ReactAgent` internals:
+- Wraps langchain4j `AiServices` + `CollegeAdvisorAgent` interface (`String chat(@UserMessage String)`)
+- Auto-injects `TerminateTool` so the LLM has an explicit exit point (prevents spinning to tool call limit)
+- `run()` returns `ReactResult` — never throws. `ReactResult` is a record: `success`, `content`, `error`
+- Retry with exponential backoff (1s/2s/4s) for transient errors: 429, 503, timeout, rate limit (max 3 retries)
+- Fatal errors (401, context overflow, max tool calls) fail immediately with a classified label
+- `BASE_SYSTEM_PROMPT` instructs LLM to call `terminate()` when done or when no tool can help
+- Each node passes its own `SYSTEM_PROMPT` as `additionalPrompt` — appended after `BASE_SYSTEM_PROMPT`
+- `DEFAULT_MAX_TOOL_CALLS = 10`
 
-Nodes using this pattern: `SimpleTaskNode`, `RecommenderNode`. Future nodes (`SchedulerNode`, `CoursePlannerNode`) should follow the same pattern.
-
-### ReactAgent (`service/agent/ReactAgent.java`)
-
-A standalone wrapper around langchain4j `AiServices` kept for reuse. Constructor: `ReactAgent(ChatModel model, Object... tools)` or `ReactAgent(ChatModel model, String additionalPrompt, Object... tools)`. Method: `String run(String userInput)`. Active nodes do not use it — they build `AiServices` directly.
+Nodes using this pattern: `SimpleTaskNode`, `RecommenderNode`. Future nodes (`SchedulerNode`, `CoursePlannerNode`) must follow the same pattern.
 
 ### ExecutionSubgraph (`service/graph/nodes/executionNodes/ExecutionSubgraph`)
 
@@ -112,7 +122,7 @@ START → dispatcher → {recommender | scheduler | course_planner}
 
 ### Tools (`service/tools/`)
 
-Five domain classes with `@Tool` annotations — langchain4j generates schemas automatically:
+Six domain classes with `@Tool` annotations — langchain4j generates schemas automatically:
 
 | Class | Tools | Dependencies |
 |-------|-------|-------------|
@@ -121,8 +131,11 @@ Five domain classes with `@Tool` annotations — langchain4j generates schemas a
 | `GraduationTools` | `getGraduationRequirements` | `JdbcTemplate` |
 | `ProfessorRatingTools` | `searchRateMyProfessor`, `searchReddit` | `TavilyClient` |
 | `SkillTools` | `loadSkill` | `JdbcTemplate` |
+| `TerminateTool` | `terminate` | none — auto-injected by `ReactAgent` |
 
-`SkillTools` is recommender-exclusive (not given to `SimpleTaskNode`). `TavilyClient` wraps the Tavily search API with hand-rolled HTTP (no langchain4j equivalent at version 1.13.1). `GeminiEmbeddingClient` wraps `GoogleAiEmbeddingModel` from langchain4j.
+`SkillTools` is recommender-exclusive. `TerminateTool` is injected automatically by `ReactAgent` — never pass it manually. `TavilyClient` wraps the Tavily search API with hand-rolled HTTP (no langchain4j equivalent at version 1.13.1). `GeminiEmbeddingClient` wraps `GoogleAiEmbeddingModel` from langchain4j.
+
+`SkillTools.loadSkill()` constraint: `@Tool` description and `RecommenderNode.SYSTEM_PROMPT` both instruct the LLM to call it at most once, as the very first tool call, using a CoT reasoning step to decide which skill applies.
 
 ### Skills (`src/main/resources/skills/`)
 
@@ -142,7 +155,7 @@ Dynamic fields (no channel registration): `userInput`, `routeDecision`, `respons
 
 `TaskContext` is immutable and `Serializable`: wraps `plan` + `result`. Update via `state.taskContext().withPlan(...)` or `.withResult(...)`.
 
-**`SubgraphState`** extends `AgentState` — used exclusively within `ExecutionSubgraph`. Dynamic fields: `userInput`, `currentTaskId`.
+**`SubgraphState`** extends `AgentState` — used exclusively within `ExecutionSubgraph`. Registered channels: `errorContext` (base), `taskResults` (appender), `nodeHistory` (appender), `plan` (base). Dynamic fields: `userInput`, `currentTaskId`.
 
 `Plan` is `record Plan(List<List<PlanTask>> chains)`. Outer list = parallel chains; within each chain tasks run sequentially. `PlanTask` fields: `id`, `taskType` (`recommender` | `scheduler` | `course_planner`), `goal`, `constraints`. Both implement `Serializable`.
 
@@ -150,11 +163,12 @@ Dynamic fields (no channel registration): `userInput`, `routeDecision`, `respons
 
 ### Node contract
 
-Each node implements `NodeAction<MainState>`:
-- `apply()` — does work, returns `Map<String, Object>` of state updates; always include `"nodeHistory"` with the node name as its value (e.g. `"nodeHistory", "simple_task"`)
+Each node implements `NodeAction<S>` (S = `MainState` or `SubgraphState`):
+- `apply()` — does work, returns `Map<String, Object>` of state updates; always include `"nodeHistory"` with the node name
+- On agent failure: set `"errorContext"` with a new `ErrorContext(ErrorInfo(...), state.errorContext().nodeRetries(), null)`
 - `route()` — reads state, returns next node name; always check `state.currentError() != null` first
 
-Nodes have two constructors: no-arg for skeleton/test (null agent), full-arg for production.
+Nodes have two constructors: no-arg for skeleton/test (null reactAgent), full-arg for production.
 
 ### Router (`service/graph/client/GeminiRouterClient.java`)
 

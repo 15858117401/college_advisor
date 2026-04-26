@@ -1,6 +1,8 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.ExecutionSubGraphNode;
 
 import com.college_advisor.service.graph.nodes.executionNodes.ExecutionSubgraph;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.tools.CourseDataTools;
@@ -40,6 +42,17 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
                 Map.of("plan",      state.taskContext().plan(),
                        "userInput", state.userInput())
         ).get();
+
+        if (result.currentError() != null) {
+            System.out.println("[execution_subgraph] subgraph failed: " + result.currentError().message);
+            ErrorInfo err = new ErrorInfo(
+                    "execution_subgraph", "SUBGRAPH_ERROR", result.currentError().message, false);
+            return Map.of(
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "nodeHistory",  "execution_subgraph"
+            );
+        }
+
         String response = result.<String>value("response").orElse("");
         return Map.of(
                 "response",    response,

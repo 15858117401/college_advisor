@@ -1,64 +1,111 @@
 package com.college_advisor.service.agent;
 
+import com.college_advisor.service.tools.TerminateTool;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 /**
- * 独立可复用的 ReAct agent。
- * 内部由 langchain4j AiServices 驱动工具调用循环，不依赖任何 graph state。
+ * Reusable ReAct agent with built-in error management.
+ * Wraps langchain4j AiServices and provides:
+ *  - TerminateTool injected automatically so the LLM has an explicit exit point
+ *  - Retry with exponential backoff for transient errors (429, 503, timeout)
+ *  - ReactResult return type so callers never see raw exceptions
  */
 public class ReactAgent {
 
-    private static final int DEFAULT_MAX_TOOL_CALLS = 8;
+    private static final int DEFAULT_MAX_TOOL_CALLS = 10;
+    private static final int MAX_RETRIES            = 3;
 
-    /**
-     * 行为规范 prompt，所有调用方共享。只描述工具使用规则，不涉及任何业务领域。
-     * 调用方通过构造器注入自己的领域 prompt。
-     */
     static final String BASE_SYSTEM_PROMPT = """
             You have access to a set of tools. Use them to retrieve accurate information before answering.
             Call tools when needed. Do not guess or fabricate information.
             If no tool can answer the question, say so clearly.
+            When you have a final answer or when no tool can help, call terminate() immediately.
+            Do not continue calling other tools after you have reached a conclusion.
             """;
 
     private final CollegeAdvisorAgent agent;
 
-    /**
-     * @param model  langchain4j ChatModel (e.g. GoogleAiGeminiChatModel)
-     * @param tools  @Tool-annotated tool objects (e.g. CourseDataTools, CourseSectionTools, …)
-     */
     public ReactAgent(ChatModel model, Object... tools) {
         this(model, null, tools);
     }
 
-    /**
-     * @param model            langchain4j ChatModel
-     * @param additionalPrompt extra domain prompt appended to BASE_SYSTEM_PROMPT; null for none
-     * @param tools            @Tool-annotated tool objects
-     */
     public ReactAgent(ChatModel model, String additionalPrompt, Object... tools) {
         String systemPrompt = (additionalPrompt == null || additionalPrompt.isBlank())
                 ? BASE_SYSTEM_PROMPT
                 : BASE_SYSTEM_PROMPT + "\n" + additionalPrompt;
 
+        List<Object> allTools = new ArrayList<>(Arrays.asList(tools));
+        allTools.add(new TerminateTool());
+
         this.agent = AiServices.builder(CollegeAdvisorAgent.class)
                 .chatModel(model)
-                .tools(tools)
+                .tools(allTools)
                 .systemMessageProvider(id -> systemPrompt)
                 .maxSequentialToolsInvocations(DEFAULT_MAX_TOOL_CALLS)
                 .build();
     }
 
     /**
-     * 执行一次完整的 ReAct 循环（langchain4j 内部管理工具调用）。
-     * 超出工具调用上限或发生错误时返回友好的 fallback 消息。
+     * Runs the ReAct loop and returns a ReactResult — never throws.
+     * Transient errors (rate limit, timeout, service unavailable) are retried up to MAX_RETRIES times.
+     * All other errors fail immediately.
      */
-    public String run(String userInput) {
-        try {
-            return agent.chat(userInput);
-        } catch (Exception e) {
-            System.out.println("[ReactAgent] tool call limit exceeded or error, returning fallback: " + e.getMessage());
-            return "抱歉，处理您的请求时超出了工具调用上限，请尝试更简单的问题。";
+    public ReactResult run(String userInput) {
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                String result = agent.chat(userInput);
+                return ReactResult.ok(result);
+            } catch (Exception e) {
+                if (isTransient(e) && attempt < MAX_RETRIES) {
+                    System.out.printf("[ReactAgent] transient error (attempt %d/%d): %s%n",
+                            attempt + 1, MAX_RETRIES, e.getMessage());
+                    try {
+                        Thread.sleep(backoffMs(attempt));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return ReactResult.fail("INTERRUPTED: " + ie.getMessage());
+                    }
+                } else {
+                    String label = classify(e);
+                    System.out.printf("[ReactAgent] %s (attempt %d): %s%n",
+                            label, attempt + 1, e.getMessage());
+                    return ReactResult.fail(label + ": " + e.getMessage());
+                }
+            }
         }
+        return ReactResult.fail("MAX_RETRIES_EXCEEDED");
+    }
+
+    private boolean isTransient(Exception e) {
+        String msg = e.getMessage();
+        if (msg == null) return false;
+        String lower = msg.toLowerCase();
+        return lower.contains("429")
+                || lower.contains("503")
+                || lower.contains("timeout")
+                || lower.contains("rate limit")
+                || lower.contains("too many requests");
+    }
+
+    private String classify(Exception e) {
+        String msg = e.getMessage();
+        if (msg == null) return "UNKNOWN_ERROR";
+        String lower = msg.toLowerCase();
+        if (lower.contains("401") || lower.contains("unauthorized")) return "AUTH_ERROR";
+        if (lower.contains("429") || lower.contains("rate limit"))   return "RATE_LIMIT";
+        if (lower.contains("503") || lower.contains("unavailable"))  return "SERVICE_UNAVAILABLE";
+        if (lower.contains("timeout"))                                return "TIMEOUT";
+        if (lower.contains("context") || lower.contains("token"))    return "CONTEXT_OVERFLOW";
+        if (lower.contains("tool") || lower.contains("invocation"))  return "MAX_TOOL_CALLS";
+        return "AGENT_ERROR";
+    }
+
+    private long backoffMs(int attempt) {
+        return (long) Math.pow(2, attempt) * 1000L;  // 1s, 2s, 4s
     }
 }

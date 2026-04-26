@@ -1,13 +1,15 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SimpleTaskNode;
 
-import com.college_advisor.service.agent.CollegeAdvisorAgent;
+import com.college_advisor.service.agent.ReactAgent;
+import com.college_advisor.service.agent.ReactResult;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.tools.CourseDataTools;
 import com.college_advisor.service.tools.CourseSectionTools;
 import com.college_advisor.service.tools.GraduationTools;
 import com.college_advisor.service.tools.ProfessorRatingTools;
 import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.service.AiServices;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.Map;
@@ -20,40 +22,41 @@ public class SimpleTaskNode implements NodeAction<MainState> {
             Use the available tools to retrieve the answer directly. Do not over-explain or give unsolicited advice.
             """;
 
-    private final CollegeAdvisorAgent agent;
+    private final ReactAgent reactAgent;
 
-    /** 生产构造器 */
     public SimpleTaskNode(ChatModel model,
                           CourseDataTools courseData,
                           CourseSectionTools sections,
                           GraduationTools graduation,
                           ProfessorRatingTools profRating) {
-        this.agent = AiServices.builder(CollegeAdvisorAgent.class)
-                .chatModel(model)
-                .tools(courseData, sections, graduation, profRating)
-                .systemMessageProvider(id -> SYSTEM_PROMPT)
-                .build();
+        this.reactAgent = new ReactAgent(model, SYSTEM_PROMPT, courseData, sections, graduation, profRating);
     }
 
-    /** 骨架 / 测试用无参构造器 */
     public SimpleTaskNode() {
-        this.agent = null;
+        this.reactAgent = null;
     }
 
     @Override
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[simple_task] executing");
 
-        if (agent == null) {
+        if (reactAgent == null) {
             return Map.of(
-                    "response",    "stub: simple_task 回复",
+                    "response",    "stub: simple_task executed",
                     "nodeHistory", "simple_task"
             );
         }
 
-        String result = agent.chat(state.userInput());
+        ReactResult result = reactAgent.run(state.userInput());
+        if (!result.success()) {
+            ErrorInfo err = new ErrorInfo("simple_task", "AGENT_ERROR", result.error(), true);
+            return Map.of(
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "nodeHistory",  "simple_task"
+            );
+        }
         return Map.of(
-                "response",    result,
+                "response",    result.content(),
                 "nodeHistory", "simple_task"
         );
     }

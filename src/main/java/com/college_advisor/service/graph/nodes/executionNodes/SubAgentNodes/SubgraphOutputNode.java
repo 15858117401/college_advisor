@@ -15,6 +15,12 @@ public class SubgraphOutputNode implements NodeAction<SubgraphState> {
     public Map<String, Object> apply(SubgraphState state) throws Exception {
         System.out.println("[subgraph_output] aggregating results");
 
+        if (state.currentError() != null) {
+            System.out.println("[subgraph_output] error detected, propagating: "
+                    + state.currentError().message);
+            return Map.of("nodeHistory", "subgraph_output");
+        }
+
         Map<String, String> resultById = state.taskResults().stream()
                 .flatMap(List::stream)
                 .collect(Collectors.toMap(

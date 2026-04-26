@@ -1,6 +1,9 @@
 package com.college_advisor.service.graph.nodes.executionNodes.SubAgentNodes;
 
-import com.college_advisor.service.agent.CollegeAdvisorAgent;
+import com.college_advisor.service.agent.ReactAgent;
+import com.college_advisor.service.agent.ReactResult;
+import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
+import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import com.college_advisor.service.graph.state.PlanTask;
 import com.college_advisor.service.graph.state.SubgraphState;
 import com.college_advisor.service.graph.state.TaskResult;
@@ -10,7 +13,6 @@ import com.college_advisor.service.tools.GraduationTools;
 import com.college_advisor.service.tools.ProfessorRatingTools;
 import com.college_advisor.service.tools.SkillTools;
 import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.service.AiServices;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -48,25 +50,19 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
             Output a ranked list of specific course codes with a one-sentence justification for each.
             """;
 
-    private final CollegeAdvisorAgent agent;
+    private final ReactAgent reactAgent;
 
-    /** Production constructor — builds AiServices with the exact tool subset for this agent. */
     public RecommenderNode(ChatModel model,
                            CourseDataTools courseData,
                            CourseSectionTools sections,
                            GraduationTools graduation,
                            ProfessorRatingTools profRating,
                            SkillTools skill) {
-        this.agent = AiServices.builder(CollegeAdvisorAgent.class)
-                .chatModel(model)
-                .tools(courseData, sections, graduation, profRating, skill)
-                .systemMessageProvider(memoryId -> SYSTEM_PROMPT)
-                .build();
+        this.reactAgent = new ReactAgent(model, SYSTEM_PROMPT, courseData, sections, graduation, profRating, skill);
     }
 
-    /** Stub constructor — no-op, used for skeleton/plan-only tests. */
     public RecommenderNode() {
-        this.agent = null;
+        this.reactAgent = null;
     }
 
     @Override
@@ -74,7 +70,7 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
         String taskId = state.currentTaskId();
         System.out.println("[recommender] executing task: " + taskId);
 
-        if (agent == null) {
+        if (reactAgent == null) {
             return Map.of(
                     "taskResults", List.of(List.of(new TaskResult(taskId, "Recommender agent executed successfully."))),
                     "nodeHistory", "recommender"
@@ -98,11 +94,17 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
             );
         }
 
-        String rawResult = agent.chat(input.toString());
-        String result = (rawResult != null) ? rawResult : "(no recommendation generated)";
+        ReactResult result = reactAgent.run(input.toString());
+        if (!result.success()) {
+            ErrorInfo err = new ErrorInfo("recommender", "AGENT_ERROR", result.error(), true);
+            return Map.of(
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "nodeHistory",  "recommender"
+            );
+        }
         return Map.of(
-                "taskResults", List.of(List.of(new TaskResult(taskId, result))),
-                "nodeHistory", "recommender"
+                "taskResults", List.of(List.of(new TaskResult(taskId, result.content()))),
+                "nodeHistory",  "recommender"
         );
     }
 
