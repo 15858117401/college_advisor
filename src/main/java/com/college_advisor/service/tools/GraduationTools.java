@@ -20,8 +20,8 @@ public class GraduationTools {
         this.jdbc = jdbc;
     }
 
-    @Tool("获取 STAT 专业的毕业要求，包括必修序列和高级选修选择。用于：用户询问专业要求" +
-         "（如'STAT专业毕业要求是什么'、'需要选哪些必修课'、'高级选修怎么选'）。")
+    @Tool("Get the STAT major graduation requirements, including the required course sequence and advanced elective options. " +
+         "Use when: the student asks about major requirements, required courses, or elective categories.")
     public String getGraduationRequirements() throws Exception {
         List<Map<String, Object>> rows = jdbc.query(
             "SELECT major, requirements_text FROM requirements",

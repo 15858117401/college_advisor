@@ -155,6 +155,31 @@ public class RouterLlmTest {
     }
 
     // ─────────────────────────────────────────────────────────────────
+    // course_planner subset — degree planning inputs from buildSinglePlanInputs
+    // ─────────────────────────────────────────────────────────────────
+    public static Stream<String> coursePlannerInputs() {
+        return Stream.of(
+                "I am a junior in the STAT major and have completed STAT 100, STAT 200, STAT 400, and STAT 410. Help me plan my remaining semesters to graduate on time.",
+                "I am a freshman in the STAT major and have just completed STAT 100. I want to finish the major in 3 years. Help me plan.",
+                "I am a sophomore in the STAT major and have completed STAT 107 and STAT 200. Help me make a multi-semester plan for the degree.",
+                "I am a junior in the STAT major and have completed STAT 200, STAT 400, and STAT 410. Plan out my remaining semesters so I satisfy all prerequisites in the right order.",
+                "I am a sophomore in the STAT major and have done STAT 100 and STAT 107. I want to graduate a semester early. Map out my degree path."
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // scheduler subset — extracted from buildSinglePlanInputs for scheduler-specific tests
+    // ─────────────────────────────────────────────────────────────────
+    public static Stream<String> schedulerInputs() {
+        return Stream.of(
+                "I am a junior in the STAT major and I want to take STAT 400 and STAT 432 next semester. Help me build a schedule that avoids Friday classes.",
+                "I am a sophomore in the STAT major. I want to take 3 courses next semester with no 8am sections — STAT 410, STAT 425, and one elective. Build me a schedule.",
+                "I am a senior in the STAT major. Build me a timetable for Fall semester — I need STAT 400 and STAT 200 and I prefer morning sections.",
+                "I am a junior in the STAT major. I need to take STAT 432, STAT 400, and STAT 425 next semester. Help me arrange my schedule to avoid back-to-back 3-hour blocks."
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────
     // planner: two or more separable advising goals, all with sufficient context
     // Note: cases requiring mid-execution clarify redirect are NOT included yet
     // ─────────────────────────────────────────────────────────────────

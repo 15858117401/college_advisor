@@ -30,7 +30,7 @@ public class ExecutionSubgraph {
                 new SchedulerNode(), new CoursePlannerNode(), new SubgraphOutputNode());
     }
 
-    /** Production build — RecommenderNode backed by langchain4j AiServices. */
+    /** Production build — all sub-agents backed by real tools. */
     public static CompiledGraph<SubgraphState> build(
             ChatModel model,
             CourseDataTools courseData,
@@ -40,8 +40,8 @@ public class ExecutionSubgraph {
             SkillTools skill) throws Exception {
         return build(new DispatcherNode(),
                 new RecommenderNode(model, courseData, sections, graduation, profRating, skill),
-                new SchedulerNode(),
-                new CoursePlannerNode(),
+                new SchedulerNode(model, sections),
+                new CoursePlannerNode(model, courseData, graduation),
                 new SubgraphOutputNode());
     }
 

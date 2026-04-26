@@ -34,11 +34,12 @@ public class CourseDataTools {
         this.embeddingClient = embeddingClient;
     }
 
-    @Tool("语义搜索课程。用于：用户询问某类主题的课程（如'有没有机器学习相关的课'、'帮我找统计编程的课'）。" +
-         "返回最相关的若干门课程及其基本信息。limit 默认 5，最大 10。")
+    @Tool("Semantic search for courses by topic or description. " +
+         "Use when: the student asks about courses in a subject area (e.g. 'any machine learning courses', 'find stats programming courses'). " +
+         "Returns the most relevant courses with basic info. limit defaults to 5, max 10.")
     public String searchCourses(
-            @P("搜索关键词或描述，如'机器学习'、'数据分析编程'") String query,
-            @P("返回数量，默认 5，最大 10（可选）") @Nullable Integer limit) throws Exception {
+            @P("Search query or description, e.g. 'machine learning' or 'data analysis programming'") String query,
+            @P("Number of results, default 5, max 10 (optional)") @Nullable Integer limit) throws Exception {
         int lim = (limit == null) ? 5 : Math.min(limit, 10);
 
         float[] embedding = embeddingClient.embedText(query);
@@ -64,10 +65,10 @@ public class CourseDataTools {
         return mapper.writeValueAsString(Map.of("courses", rows));
     }
 
-    @Tool("按课程代码精确查询课程完整信息。用于：用户询问某门具体课程的详情" +
-         "（如'STAT 432是什么课'、'STAT 107难吗'、'STAT 400几学分'、'这门课先修是什么'）。")
+    @Tool("Look up full details for a specific course by code. " +
+         "Use when: the student asks about a specific course (e.g. 'what is STAT 432', 'is STAT 107 hard', 'how many credits is STAT 400', 'what are the prerequisites').")
     public String getCourseDetails(
-            @P("课程代码，如 'STAT 432'") String courseCode) throws Exception {
+            @P("Course code, e.g. 'STAT 432'") String courseCode) throws Exception {
         List<Map<String, Object>> rows = jdbc.query(
             "SELECT course_code, role, avg_gpa, difficulty, workload_hrs_per_week, attendance_required, chunk_text " +
             "FROM course_chunks WHERE course_code = ?",
@@ -91,17 +92,17 @@ public class CourseDataTools {
         return mapper.writeValueAsString(rows.get(0));
     }
 
-    @Tool("按结构化条件筛选课程。用于：用户描述课程特征而非具体课名。" +
-         "'好过的课'→ difficulty=Low 且 minAvgGpa=3.2；" +
-         "'轻松的课'→ maxWorkloadHrs=6；" +
-         "'不用出席的课'→ attendanceRequired=false；" +
-         "'必修课'→ role=required。可组合多个条件。")
+    @Tool("Filter courses by structured criteria. Use when the student describes course characteristics rather than a specific name. " +
+         "'easy course' → difficulty=Low and/or minAvgGpa=3.2; " +
+         "'light workload' → maxWorkloadHrs=6; " +
+         "'no attendance' → attendanceRequired=false; " +
+         "'required courses' → role=required. Combine multiple criteria as needed.")
     public String filterCourses(
-            @P("难度：Low / Medium / Hard（可选）") @Nullable String difficulty,
-            @P("每周最大工作量小时数（可选）") @Nullable Integer maxWorkloadHrs,
-            @P("最低平均 GPA（可选）") @Nullable Double minAvgGpa,
-            @P("是否必须出席（可选）") @Nullable Boolean attendanceRequired,
-            @P("课程角色：required（必修）或留空查所有（可选）") @Nullable String role) throws Exception {
+            @P("Difficulty: Low / Medium / Hard (optional)") @Nullable String difficulty,
+            @P("Max workload hours per week (optional)") @Nullable Integer maxWorkloadHrs,
+            @P("Minimum average GPA (optional)") @Nullable Double minAvgGpa,
+            @P("Whether attendance is required (optional)") @Nullable Boolean attendanceRequired,
+            @P("Course role: 'required' for required courses, omit for all (optional)") @Nullable String role) throws Exception {
         List<String> conditions = new ArrayList<>();
         List<Object> params = new ArrayList<>();
 
@@ -149,11 +150,11 @@ public class CourseDataTools {
         return mapper.writeValueAsString(Map.of("courses", rows, "count", rows.size()));
     }
 
-    @Tool("给定学生已修课列表，返回所有先修条件均已满足的课程（即学生现在有资格选的课）。" +
-         "用于：'我修了STAT 107和STAT 200，现在能选什么课'，或 recommender 确定可选课池。" +
-         "已修课程本身不会出现在结果中。")
+    @Tool("Given a list of completed courses, return all courses whose prerequisites are fully satisfied (i.e. the student is eligible to enroll). " +
+         "Use for: 'I've taken STAT 107 and STAT 200, what can I take now?', or to determine the available course pool for recommendations. " +
+         "Already-completed courses are excluded from the result.")
     public String findAvailableCourses(
-            @P("已修课程代码列表，如 [\"STAT 107\", \"STAT 200\"]") List<String> completedCourses) throws Exception {
+            @P("List of completed course codes, e.g. [\"STAT 107\", \"STAT 200\"]") List<String> completedCourses) throws Exception {
         Set<String> completedSet = completedCourses.stream()
                 .map(String::trim)
                 .map(String::toUpperCase)
@@ -196,10 +197,10 @@ public class CourseDataTools {
         ));
     }
 
-    @Tool("查询以某门课为先修课的所有后续课程。用于：用户询问学完某门课之后能选什么" +
-         "（如'我学了STAT 107，接下来能选什么课'）。")
+    @Tool("Find all courses that list a given course as a prerequisite (reverse prerequisite lookup). " +
+         "Use when: the student asks what they can take after completing a course (e.g. 'I finished STAT 107, what can I take next?').")
     public String findCoursesByPrerequisite(
-            @P("已完成的课程代码，如 'STAT 107'") String completedCourseCode) throws Exception {
+            @P("Completed course code, e.g. 'STAT 107'") String completedCourseCode) throws Exception {
         List<Map<String, Object>> rows = jdbc.query(
             "SELECT course_code, difficulty, avg_gpa, chunk_text " +
             "FROM course_chunks WHERE chunk_text ILIKE '%Prerequisites:%' || ? || '%' ORDER BY course_code",
@@ -221,10 +222,38 @@ public class CourseDataTools {
         ));
     }
 
-    @Tool("按教授姓名查询其所教课程。用于：用户询问某教授教什么课" +
-         "（如'Professor Wang 教什么课'、'Wang 教授的课有哪些'）。返回课程代码和教授全名。")
+    @Tool("Get the full prerequisite chain for a course — all ancestors resolved recursively. " +
+         "Returns an ordered list from the target course back to root prerequisites. " +
+         "Use when planning semesters ahead: tells you the minimum course sequence and ordering constraints.")
+    public String getPrerequisiteChain(
+            @P("Course code, e.g. 'STAT 432'") String courseCode) throws Exception {
+        List<Map<String, Object>> chain = new ArrayList<>();
+        resolveChain(courseCode.trim().toUpperCase(), new java.util.LinkedHashSet<>(), chain);
+        return mapper.writeValueAsString(Map.of(
+            "course", courseCode,
+            "prerequisite_chain", chain
+        ));
+    }
+
+    private void resolveChain(String code, java.util.LinkedHashSet<String> visited,
+                               List<Map<String, Object>> chain) {
+        if (!visited.add(code)) return;
+        List<Map<String, Object>> rows = jdbc.query(
+            "SELECT course_code, chunk_text FROM course_chunks WHERE course_code = ? LIMIT 1",
+            (rs, i) -> Map.of(
+                "course_code", rs.getString("course_code"),
+                "chunk_text",  rs.getString("chunk_text")),
+            code);
+        if (rows.isEmpty()) return;
+        List<String> prereqs = extractPrerequisites((String) rows.get(0).get("chunk_text"));
+        chain.add(Map.of("course_code", code, "prerequisites", prereqs));
+        for (String prereq : prereqs) resolveChain(prereq, visited, chain);
+    }
+
+    @Tool("Find courses taught by a given instructor. Use when: the student asks what a professor teaches " +
+         "(e.g. 'what does Professor Wang teach?'). Returns course codes and instructor full name.")
     public String findCoursesByInstructor(
-            @P("教授姓名或姓氏，如 'Wang' 或 'Professor Smith'") String instructorName) throws Exception {
+            @P("Instructor name or last name, e.g. 'Wang' or 'Professor Smith'") String instructorName) throws Exception {
         List<Map<String, Object>> rows = jdbc.query(
             "SELECT DISTINCT course_code, instructor FROM course_sections " +
             "WHERE instructor ILIKE ? ORDER BY course_code",

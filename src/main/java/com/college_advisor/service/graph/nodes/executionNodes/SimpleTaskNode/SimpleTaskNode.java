@@ -56,7 +56,7 @@ public class SimpleTaskNode implements NodeAction<MainState> {
             );
         }
         return Map.of(
-                "response",    result.content(),
+                "response",    result.content() != null ? result.content() : "",
                 "nodeHistory", "simple_task"
         );
     }

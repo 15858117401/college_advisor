@@ -24,14 +24,14 @@ public class CourseSectionTools {
         this.jdbc = jdbc;
     }
 
-    @Tool("查询某门课的所有 section 信息（上课时间、CRN、教授、地点）。" +
-         "用于：询问课程安排（'STAT 432什么时候上'、'谁教STAT 107'）；" +
-         "或学生有时间偏好时（'我想要下午的课' → afterHour=12，'不想要早八' → afterHour=9）。" +
-         "afterHour/beforeHour 为可选过滤，不传则返回全部 section。")
+    @Tool("Get all sections for a course (meeting times, CRN, instructor, location, section_type). " +
+         "Use when: asking about course schedules ('when does STAT 432 meet', 'who teaches STAT 107'); " +
+         "or when building a schedule with time preferences. " +
+         "afterHour/beforeHour are optional filters; omit to return all sections.")
     public String getCourseSections(
-            @P("课程代码，如 'STAT 432'") String courseCode,
-            @P("只返回开始时间不早于该小时的 section（24小时制，如 12 = 中午12点后）（可选）") @Nullable Integer afterHour,
-            @P("只返回开始时间不晚于该小时的 section（24小时制，如 17 = 下午5点前）（可选）") @Nullable Integer beforeHour) throws Exception {
+            @P("Course code, e.g. 'STAT 432'") String courseCode,
+            @P("Only return sections starting at or after this hour (24h, e.g. 12 = noon or later) (optional)") @Nullable Integer afterHour,
+            @P("Only return sections starting before this hour (24h, e.g. 17 = before 5pm) (optional)") @Nullable Integer beforeHour) throws Exception {
         List<String> conditions = new ArrayList<>();
         List<Object> params = new ArrayList<>();
         conditions.add("course_code = ?");

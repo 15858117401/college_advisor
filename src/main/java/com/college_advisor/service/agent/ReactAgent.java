@@ -35,6 +35,10 @@ public class ReactAgent {
     }
 
     public ReactAgent(ChatModel model, String additionalPrompt, Object... tools) {
+        this(model, additionalPrompt, DEFAULT_MAX_TOOL_CALLS, tools);
+    }
+
+    public ReactAgent(ChatModel model, String additionalPrompt, int maxToolCalls, Object... tools) {
         String systemPrompt = (additionalPrompt == null || additionalPrompt.isBlank())
                 ? BASE_SYSTEM_PROMPT
                 : BASE_SYSTEM_PROMPT + "\n" + additionalPrompt;
@@ -46,7 +50,7 @@ public class ReactAgent {
                 .chatModel(model)
                 .tools(allTools)
                 .systemMessageProvider(id -> systemPrompt)
-                .maxSequentialToolsInvocations(DEFAULT_MAX_TOOL_CALLS)
+                .maxSequentialToolsInvocations(maxToolCalls)
                 .build();
     }
 

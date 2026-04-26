@@ -39,8 +39,9 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
     public Map<String, Object> apply(MainState state) throws Exception {
         System.out.println("[execution_subgraph] executing");
         SubgraphState result = subgraph.invoke(
-                Map.of("plan",      state.taskContext().plan(),
-                       "userInput", state.userInput())
+                Map.of("plan",            state.taskContext().plan(),
+                       "userInput",       state.userInput(),
+                       "userPreferences", state.userPreferences())
         ).get();
 
         if (result.currentError() != null) {
