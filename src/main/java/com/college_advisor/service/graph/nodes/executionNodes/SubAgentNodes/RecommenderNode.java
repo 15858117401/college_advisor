@@ -31,9 +31,19 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
             Use the available tools to look up course details, filter by attributes, and check
             graduation requirements so you know which courses are required vs elective.
 
-            Available skills (call load_skill to get full instructions when relevant):
-            - minimal_graduation: Graduate with minimum friction — low workload, async-friendly, afternoon sections
-            - grad_school_prep: Prepare for graduate school — theory-heavy, research methods, professor quality
+            **Skill loading rule (CRITICAL) — think through these steps before any tool call:**
+            Step 1 — Read the student's goal and constraints carefully.
+            Step 2 — Reason: does this goal signal any of the following scenarios?
+              - minimal_graduation: easy graduation, light workload, low effort, no attendance,
+                online classes, afternoon sections, minimal, stress-free, chill semester
+              - grad_school_prep: grad school, PhD, master's program, research, doctoral,
+                academic rigor, strong transcript, graduate application
+            Step 3 — Decide:
+              - If YES: call load_skill as your VERY FIRST tool call, before anything else.
+                Choose exactly one skill name that best matches the goal.
+              - If NO: skip load_skill entirely and proceed directly to other tools.
+            Step 4 — After this one-time decision, NEVER call load_skill again.
+                      This rule has no exceptions.
 
             Output a ranked list of specific course codes with a one-sentence justification for each.
             """;

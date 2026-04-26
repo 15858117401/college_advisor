@@ -25,10 +25,13 @@ public class SkillTools {
         this.jdbc = jdbc;
     }
 
-    @Tool("加载推荐策略 skill 文档（含预取课程数据）。识别到以下场景时调用：\n" +
-         "- minimal_graduation [triggers: easy, light workload, low effort, no attendance, online, afternoon, 混毕业, 轻松毕业]\n" +
-         "- grad_school_prep [triggers: grad school, PhD, master's, research, doctoral, 考研, 申请研究生]\n" +
-         "加载后直接使用文档中的预取数据，不要重复这些检索。")
+    @Tool("Load a recommender strategy document with pre-fetched course data. " +
+         "WHEN TO CALL: Only in the very first tool call of your reasoning, before any other tool. " +
+         "NEVER call this after you have already called any tool. " +
+         "Skill names and their triggers: " +
+         "- 'minimal_graduation': easy graduation, light workload, low effort, no attendance, online, afternoon sections, minimal, stress-free " +
+         "- 'grad_school_prep': grad school, PhD, master's, research, doctoral, academic rigor, graduate application " +
+         "CONSTRAINT: Call this at most once per task. After loading, use the pre-fetched data in the document directly — do not re-run those queries.")
     public String loadSkill(
             @P("skill 名称：'minimal_graduation' 或 'grad_school_prep'") String skillName) throws Exception {
         String staticContent = loadMarkdown(skillName);
@@ -67,14 +70,14 @@ public class SkillTools {
     private String prefetchGradSchool() throws Exception {
         List<Map<String, Object>> requiredCore = jdbc.query(
             "SELECT course_code, difficulty, avg_gpa, workload_hrs_per_week " +
-            "FROM course_chunks WHERE course_code IN ('STAT 400', 'STAT 410', 'STAT 425', 'STAT 426') " +
+            "FROM course_chunks WHERE role = 'required' " +
+            "AND course_code NOT IN ('STAT 107', 'STAT 200', 'STAT 212') " +
             "ORDER BY course_code",
             (rs, i) -> mapRow(rs)
         );
         List<Map<String, Object>> theoryElectives = jdbc.query(
             "SELECT course_code, difficulty, avg_gpa, workload_hrs_per_week " +
-            "FROM course_chunks WHERE course_code IN (" +
-            "'STAT 431','STAT 433','STAT 448','STAT 447','STAT 429') " +
+            "FROM course_chunks WHERE role = 'elective' AND difficulty IN ('Medium','Hard') " +
             "ORDER BY avg_gpa DESC",
             (rs, i) -> mapRow(rs)
         );
@@ -94,16 +97,14 @@ public class SkillTools {
         );
         List<Map<String, Object>> requiredCore = jdbc.query(
             "SELECT course_code, difficulty, avg_gpa, workload_hrs_per_week " +
-            "FROM course_chunks WHERE course_code IN ('STAT 400', 'STAT 410', 'STAT 425', 'STAT 426') " +
+            "FROM course_chunks WHERE role = 'required' " +
+            "AND course_code NOT IN ('STAT 107', 'STAT 200', 'STAT 212') " +
             "ORDER BY course_code",
             (rs, i) -> mapRow(rs)
         );
         List<Map<String, Object>> electivePool = jdbc.query(
             "SELECT course_code, difficulty, avg_gpa, workload_hrs_per_week, attendance_required " +
-            "FROM course_chunks WHERE course_code IN (" +
-            "'STAT 385','STAT 424','STAT 427','STAT 428','STAT 429','STAT 430'," +
-            "'STAT 431','STAT 432','STAT 433','STAT 434','STAT 437','STAT 440'," +
-            "'STAT 443','STAT 447','STAT 448','STAT 480') " +
+            "FROM course_chunks WHERE role = 'elective' " +
             "ORDER BY workload_hrs_per_week ASC, avg_gpa DESC",
             (rs, i) -> mapRow(rs)
         );

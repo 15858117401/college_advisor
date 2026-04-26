@@ -32,9 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * 全链路测试：真实 Router → build_single_plan → SingleTaskNode → ExecutionSubgraph → RecommenderNode。
  * 使用 buildSinglePlanInputs 中纯推荐类的 case，验证完整 pipeline 包括 router 分类、plan 生成、RecommenderNode 执行。
  *
- * 运行：./mvnw test -Dtest=RecommenderLlmTest
+ * 运行：./mvnw test -Dtest=RecommenderSingleTaskLlmTest
  */
-class RecommenderLlmTest {
+class RecommenderSingleTaskLlmTest {
 
     private static HikariDataSource dataSource;
     private static CompiledGraph<MainState> graph;
@@ -42,7 +42,7 @@ class RecommenderLlmTest {
     @BeforeAll
     static void setUp() throws Exception {
         Properties props = new Properties();
-        try (InputStream in = RecommenderLlmTest.class.getClassLoader()
+        try (InputStream in = RecommenderSingleTaskLlmTest.class.getClassLoader()
                 .getResourceAsStream("application-local.properties")) {
             props.load(in);
         }
