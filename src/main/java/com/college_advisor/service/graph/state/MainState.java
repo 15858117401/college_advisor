@@ -1,5 +1,6 @@
 package com.college_advisor.service.graph.state;
 
+import com.college_advisor.service.conversation.ConversationMessage;
 import com.college_advisor.service.graph.state.ErrorState.ErrorContext;
 import com.college_advisor.service.graph.state.ErrorState.ErrorInfo;
 import org.bsc.langgraph4j.state.AgentState;
@@ -21,6 +22,9 @@ public class MainState extends AgentState {
         SCHEMA.put("nodeHistory",       Channels.appender(ArrayList::new));
         SCHEMA.put("taskContext",       Channels.base((java.util.function.Supplier<TaskContext>) TaskContext::new));
         SCHEMA.put("userPreferences",   Channels.base(UserPreferences::empty));
+        SCHEMA.put("conversationId",      Channels.base(() -> ""));
+        SCHEMA.put("userId",              Channels.base(() -> ""));
+        SCHEMA.put("conversationHistory", Channels.base(ArrayList::new));
     }
 
     public MainState(Map<String, Object> initData) {
@@ -67,5 +71,18 @@ public class MainState extends AgentState {
 
     public UserPreferences userPreferences() {
         return this.<UserPreferences>value("userPreferences").orElseGet(UserPreferences::empty);
+    }
+
+    public String conversationId() {
+        return this.<String>value("conversationId").orElse("");
+    }
+
+    public String userId() {
+        return this.<String>value("userId").orElse("");
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<ConversationMessage> conversationHistory() {
+        return this.<List<ConversationMessage>>value("conversationHistory").orElseGet(ArrayList::new);
     }
 }
