@@ -106,7 +106,7 @@ public class SupabaseUserProfileStore implements UserProfileStore {
     }
 
     static List<String> mergedCourses(List<String> existing, List<String> extracted) {
-        if (extracted == null || extracted.isEmpty()) return existing;
+        if (extracted == null) return existing;
         Set<String> set = new LinkedHashSet<>();
         if (existing != null) set.addAll(existing);
         set.addAll(extracted);
@@ -114,7 +114,7 @@ public class SupabaseUserProfileStore implements UserProfileStore {
     }
 
     static Map<String, Object> mergedPrefs(Map<String, Object> existing, Map<String, Object> extracted) {
-        if (extracted == null || extracted.isEmpty()) return existing;
+        if (extracted == null) return existing;
         if (existing  == null || existing.isEmpty())  return extracted;
         Map<String, Object> merged = new LinkedHashMap<>(existing);
         extracted.forEach((k, v) -> { if (v != null) merged.put(k, v); });
@@ -122,7 +122,7 @@ public class SupabaseUserProfileStore implements UserProfileStore {
     }
 
     static Map<String, Object> mergedSchedules(Map<String, Object> existing, Map<String, Object> newSchedule) {
-        if (newSchedule == null || newSchedule.isEmpty()) return existing;
+        if (newSchedule == null) return existing;
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("schedule1", newSchedule);
         if (existing != null) {
