@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
-import java.util.List;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -75,7 +74,7 @@ class MultiTurnComprehensiveTest {
                 router, chatModel, courseData, sections, graduation, profRating, skill);
 
         store   = new SupabaseConversationStore(jdbc);
-        service = new ConversationService(graph, store);
+        service = new ConversationService(graph, store, new DistillationService(store, chatModel));
 
         jdbc.update("INSERT INTO users (id) VALUES (?::uuid) ON CONFLICT DO NOTHING", TEST_USER_ID);
     }
@@ -83,6 +82,10 @@ class MultiTurnComprehensiveTest {
     @AfterAll
     static void tearDown() {
         if (dataSource != null) dataSource.close();
+    }
+
+    private static long countUserLines(String summary) {
+        return summary.lines().filter(l -> l.startsWith("user:")).count();
     }
 
     /**
@@ -94,29 +97,25 @@ class MultiTurnComprehensiveTest {
     void scenario1_referenceResolutionAcrossTurns() throws Exception {
         String convId = service.createConversation(TEST_USER_ID);
 
-        // Turn 1: ask about prerequisites for STAT 432
         String response1 = service.chat(TEST_USER_ID, convId,
                 "What are the prerequisites for STAT 432?");
         System.out.println("Scenario1 Turn 1: " + response1);
         assertNotNull(response1);
         assertFalse(response1.isBlank(), "Turn 1 response should not be blank");
 
-        // Verify 2 messages persisted after turn 1
-        List<ConversationMessage> historyAfterTurn1 = store.loadHistory(convId);
-        assertEquals(2, historyAfterTurn1.size(),
-                "Should have 2 messages (user + assistant) after turn 1");
+        String summaryAfter1 = store.loadSummary(TEST_USER_ID, convId);
+        assertFalse(summaryAfter1.isBlank(), "Summary should be written after turn 1");
+        assertEquals(1, countUserLines(summaryAfter1));
 
-        // Turn 2: follow-up using "it" — should resolve to STAT 432 from history
         String response2 = service.chat(TEST_USER_ID, convId,
                 "How many credits is it?");
         System.out.println("Scenario1 Turn 2: " + response2);
         assertNotNull(response2);
         assertFalse(response2.isBlank(), "Turn 2 response should not be blank");
 
-        // Verify 4 messages persisted after turn 2
-        List<ConversationMessage> historyAfterTurn2 = store.loadHistory(convId);
-        assertEquals(4, historyAfterTurn2.size(),
-                "Should have 4 messages after turn 2");
+        String summaryAfter2 = store.loadSummary(TEST_USER_ID, convId);
+        assertEquals(2, countUserLines(summaryAfter2),
+                "Summary should contain 2 user turns after turn 2");
     }
 
     /**
@@ -128,29 +127,21 @@ class MultiTurnComprehensiveTest {
     void scenario2_clarifyThenExecution() throws Exception {
         String convId = service.createConversation(TEST_USER_ID);
 
-        // Turn 1: vague recommendation request
         String response1 = service.chat(TEST_USER_ID, convId,
                 "Recommend me some courses");
         System.out.println("Scenario2 Turn 1: " + response1);
         assertNotNull(response1);
         assertFalse(response1.isBlank(), "Turn 1 response should not be blank");
 
-        // Verify 2 messages persisted after turn 1
-        List<ConversationMessage> historyAfterTurn1 = store.loadHistory(convId);
-        assertEquals(2, historyAfterTurn1.size(),
-                "Should have 2 messages after turn 1");
+        assertEquals(1, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
 
-        // Turn 2: provide detailed context — should now execute and return recommendations
         String response2 = service.chat(TEST_USER_ID, convId,
                 "I am a junior in STAT, completed STAT 200 and STAT 400, interested in machine learning");
         System.out.println("Scenario2 Turn 2: " + response2);
         assertNotNull(response2);
         assertFalse(response2.isBlank(), "Turn 2 response should not be blank");
 
-        // Verify 4 messages persisted after turn 2
-        List<ConversationMessage> historyAfterTurn2 = store.loadHistory(convId);
-        assertEquals(4, historyAfterTurn2.size(),
-                "Should have 4 messages after turn 2");
+        assertEquals(2, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
 
         // Assert Turn 2 is NOT asking for more info — it should return actual recommendations
         String response2Lower = response2.toLowerCase();
@@ -171,29 +162,21 @@ class MultiTurnComprehensiveTest {
     void scenario3_multiTurnSimpleTaskChain() throws Exception {
         String convId = service.createConversation(TEST_USER_ID);
 
-        // Turn 1: ask who teaches STAT 107
         String response1 = service.chat(TEST_USER_ID, convId,
                 "Who teaches STAT 107?");
         System.out.println("Scenario3 Turn 1: " + response1);
         assertNotNull(response1);
         assertFalse(response1.isBlank(), "Turn 1 response should not be blank");
 
-        // Verify 2 messages persisted after turn 1
-        List<ConversationMessage> historyAfterTurn1 = store.loadHistory(convId);
-        assertEquals(2, historyAfterTurn1.size(),
-                "Should have 2 messages after turn 1");
+        assertEquals(1, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
 
-        // Turn 2: ask about "that professor" — should resolve from history
         String response2 = service.chat(TEST_USER_ID, convId,
                 "What do people say about that professor on Reddit?");
         System.out.println("Scenario3 Turn 2: " + response2);
         assertNotNull(response2);
         assertFalse(response2.isBlank(), "Turn 2 response should not be blank");
 
-        // Verify 4 messages persisted after turn 2
-        List<ConversationMessage> historyAfterTurn2 = store.loadHistory(convId);
-        assertEquals(4, historyAfterTurn2.size(),
-                "Should have 4 messages after turn 2");
+        assertEquals(2, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
     }
 
     /**
@@ -205,28 +188,20 @@ class MultiTurnComprehensiveTest {
     void scenario4_followUpOnCourseInfo() throws Exception {
         String convId = service.createConversation(TEST_USER_ID);
 
-        // Turn 1: ask about STAT 400 difficulty
         String response1 = service.chat(TEST_USER_ID, convId,
                 "Is STAT 400 hard?");
         System.out.println("Scenario4 Turn 1: " + response1);
         assertNotNull(response1);
         assertFalse(response1.isBlank(), "Turn 1 response should not be blank");
 
-        // Verify 2 messages persisted after turn 1
-        List<ConversationMessage> historyAfterTurn1 = store.loadHistory(convId);
-        assertEquals(2, historyAfterTurn1.size(),
-                "Should have 2 messages after turn 1");
+        assertEquals(1, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
 
-        // Turn 2: ask about meeting time — "it" should resolve to STAT 400
         String response2 = service.chat(TEST_USER_ID, convId,
                 "What time does it meet?");
         System.out.println("Scenario4 Turn 2: " + response2);
         assertNotNull(response2);
         assertFalse(response2.isBlank(), "Turn 2 response should not be blank");
 
-        // Verify 4 messages persisted after turn 2
-        List<ConversationMessage> historyAfterTurn2 = store.loadHistory(convId);
-        assertEquals(4, historyAfterTurn2.size(),
-                "Should have 4 messages after turn 2");
+        assertEquals(2, countUserLines(store.loadSummary(TEST_USER_ID, convId)));
     }
 }

@@ -2,6 +2,7 @@ package com.college_advisor.config;
 
 import com.college_advisor.service.conversation.ConversationService;
 import com.college_advisor.service.conversation.ConversationStore;
+import com.college_advisor.service.conversation.DistillationService;
 import com.college_advisor.service.conversation.SupabaseConversationStore;
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.client.RouterClient;
@@ -89,9 +90,16 @@ public class LlmConfig {
     }
 
     @Bean
+    public DistillationService distillationService(ConversationStore conversationStore,
+                                                    ChatModel chatModel) {
+        return new DistillationService(conversationStore, chatModel);
+    }
+
+    @Bean
     public ConversationService conversationService(CompiledGraph<MainState> compiledGraph,
-                                                    ConversationStore conversationStore) {
-        return new ConversationService(compiledGraph, conversationStore);
+                                                    ConversationStore conversationStore,
+                                                    DistillationService distillationService) {
+        return new ConversationService(compiledGraph, conversationStore, distillationService);
     }
 
     @Bean

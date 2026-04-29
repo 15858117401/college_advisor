@@ -15,13 +15,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
-import java.util.List;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * End-to-end two-turn test: verifies history is persisted and injected correctly.
+ * End-to-end two-turn test: verifies summary is persisted and injected correctly.
  * Hits DashScope API + Supabase DB.
  * Run: ./mvnw test -Dtest=MultiTurnLlmTest
  */
@@ -74,7 +73,7 @@ class MultiTurnLlmTest {
                 router, chatModel, courseData, sections, graduation, profRating, skill);
 
         store   = new SupabaseConversationStore(jdbc);
-        service = new ConversationService(graph, store);
+        service = new ConversationService(graph, store, new DistillationService(store, chatModel));
 
         jdbc.update("INSERT INTO users (id) VALUES (?::uuid) ON CONFLICT DO NOTHING", TEST_USER_ID);
     }
@@ -85,7 +84,7 @@ class MultiTurnLlmTest {
     }
 
     @Test
-    void historyIsPersistedAndLoadedAcrossTurns() throws Exception {
+    void summaryIsPersistedAndLoadedAcrossTurns() throws Exception {
         String convId = service.createConversation(TEST_USER_ID);
 
         // Turn 1: simple factual question
@@ -95,21 +94,22 @@ class MultiTurnLlmTest {
         assertNotNull(response1);
         assertFalse(response1.isBlank());
 
-        // Verify 2 messages persisted after turn 1
-        List<ConversationMessage> historyAfterTurn1 = store.loadHistory(convId);
-        assertEquals(2, historyAfterTurn1.size());
-        assertEquals("user",      historyAfterTurn1.get(0).role());
-        assertEquals("assistant", historyAfterTurn1.get(1).role());
+        // Verify summary written after turn 1
+        String summaryAfter1 = store.loadSummary(TEST_USER_ID, convId);
+        assertFalse(summaryAfter1.isBlank());
+        assertTrue(summaryAfter1.contains("user:"));
+        assertTrue(summaryAfter1.contains("assistant:"));
 
-        // Turn 2: follow-up using "that course" — history enables reference resolution
+        // Turn 2: follow-up using "that course" — summary enables reference resolution
         String response2 = service.chat(TEST_USER_ID, convId,
                 "Who teaches that course?");
         System.out.println("Turn 2: " + response2);
         assertNotNull(response2);
         assertFalse(response2.isBlank());
 
-        // Verify 4 messages persisted after turn 2
-        List<ConversationMessage> historyAfterTurn2 = store.loadHistory(convId);
-        assertEquals(4, historyAfterTurn2.size());
+        // Verify summary contains both turns
+        String summaryAfter2 = store.loadSummary(TEST_USER_ID, convId);
+        long userCount = summaryAfter2.lines().filter(l -> l.startsWith("user:")).count();
+        assertEquals(2, userCount);
     }
 }
