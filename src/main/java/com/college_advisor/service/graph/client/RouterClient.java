@@ -41,8 +41,12 @@ public class RouterClient {
      * Falls back to "simple_task" on any error.
      */
     public String classify(String userInput) {
+        return classify(userInput, java.util.List.of());
+    }
+
+    public String classify(String userInput, java.util.List<com.college_advisor.service.conversation.ConversationMessage> history) {
         try {
-            String response = model.chat(buildPrompt(userInput));
+            String response = model.chat(buildPrompt(userInput, history));
             return parseRoute(response);
         } catch (Exception e) {
             System.err.println("[RouterClient] classification failed, defaulting to simple_task: " + e.getMessage());
@@ -50,10 +54,9 @@ public class RouterClient {
         }
     }
 
-    private String buildPrompt(String userInput) {
+    private String buildPrompt(String userInput, java.util.List<com.college_advisor.service.conversation.ConversationMessage> history) {
         String rules = """
                 You are a router for a STAT-major advising assistant at UIUC.
-                No conversation history — evaluate each message in isolation.
                 The student message may be in any language.
 
                 Think step by step, then write exactly one final line:
@@ -74,6 +77,8 @@ public class RouterClient {
                          - GPA target but no current GPA or credit count given
                    Do NOT use if the question is answerable from the course catalog
                               without knowing who the student is.
+                   Do NOT use if the last assistant message in history was a clarifying question
+                              and the user is now answering it — route to the appropriate execution node instead.
 
                 2. simple_task
                    Purpose : Look up data from the course catalog — no plan generated.
@@ -120,7 +125,16 @@ public class RouterClient {
 
                 ════════════════════════════════════════════════════
                 """;
-        return rules + "QUERY\n\"" + userInput + "\"";
+        StringBuilder prompt = new StringBuilder(rules);
+        if (!history.isEmpty()) {
+            prompt.append("CONVERSATION HISTORY\n");
+            for (com.college_advisor.service.conversation.ConversationMessage m : history) {
+                prompt.append(m.role()).append(": ").append(m.content()).append("\n");
+            }
+            prompt.append("\n");
+        }
+        prompt.append("QUERY\n\"").append(userInput).append("\"");
+        return prompt.toString();
     }
 
     private String parseRoute(String responseText) {
