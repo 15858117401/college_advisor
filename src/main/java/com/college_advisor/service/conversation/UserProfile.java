@@ -3,19 +3,13 @@ package com.college_advisor.service.conversation;
 import java.util.List;
 import java.util.Map;
 
+/** Extracted user profile from a conversation summary. schedule is the flat new schedule. */
 public record UserProfile(
         String year,
         List<String> completedCourses,
         Map<String, Object> preferences,
-        Map<String, Object> schedule,
-        Map<String, Object> schedules
+        Map<String, Object> schedule
 ) {
-    public static UserProfile extracted(String year, List<String> completedCourses,
-                                        Map<String, Object> preferences,
-                                        Map<String, Object> schedule) {
-        return new UserProfile(year, completedCourses, preferences, schedule, null);
-    }
-
     boolean isEmpty() {
         return year == null && completedCourses == null && preferences == null && schedule == null;
     }

@@ -23,8 +23,9 @@ public class SupabaseUserProfileStore implements UserProfileStore {
 
     @Override
     public void mergeProfile(String userId, UserProfile extracted) {
+        if (extracted.isEmpty()) return;  // guard: nothing to merge
         try {
-            UserProfile existing = readExisting(userId);
+            ExistingData existing = readExisting(userId);
             String mergedYear = mergedYear(existing == null ? null : existing.year(), extracted.year());
             List<String> mergedCourses = mergedCourses(
                     existing == null ? null : existing.completedCourses(), extracted.completedCourses());
@@ -36,12 +37,12 @@ public class SupabaseUserProfileStore implements UserProfileStore {
             upsert(userId, mergedYear, mergedCourses, mergedPrefs, mergedSchedules);
             log.info("[profile-store] userId={} merged profile", userId);
         } catch (Exception e) {
-            log.warn("[profile-store] userId={} merge failed: {}", userId, e.getMessage());
+            log.warn("[profile-store] userId={} merge failed: {}", userId, e.getMessage(), e);
             throw new RuntimeException(e);
         }
     }
 
-    private UserProfile readExisting(String userId) {
+    private ExistingData readExisting(String userId) {
         try {
             return jdbc.queryForObject(
                     "SELECT year, completed_courses, preferences::text, schedules::text " +
@@ -55,15 +56,15 @@ public class SupabaseUserProfileStore implements UserProfileStore {
                         Map<String, Object> prefs = null;
                         if (prefsJson != null) {
                             try { prefs = mapper.readValue(prefsJson, new TypeReference<>() {}); }
-                            catch (Exception ex) { throw new java.sql.SQLException("prefs parse failed", ex); }
+                            catch (Exception ex) { throw new java.sql.SQLException(ex); }
                         }
                         String schedJson = rs.getString("schedules");
                         Map<String, Object> scheds = null;
                         if (schedJson != null) {
                             try { scheds = mapper.readValue(schedJson, new TypeReference<>() {}); }
-                            catch (Exception ex) { throw new java.sql.SQLException("scheds parse failed", ex); }
+                            catch (Exception ex) { throw new java.sql.SQLException(ex); }
                         }
-                        return new UserProfile(year, courses, prefs, null, scheds);
+                        return new ExistingData(year, courses, prefs, scheds);
                     }, userId);
         } catch (EmptyResultDataAccessException e) {
             return null;
@@ -121,6 +122,10 @@ public class SupabaseUserProfileStore implements UserProfileStore {
         return merged;
     }
 
+    /**
+     * Pushes newSchedule into the slot1 position, shifting existing 1→2, 2→3.
+     * slot3 is always dropped — the store intentionally keeps at most 3 schedules.
+     */
     static Map<String, Object> mergedSchedules(Map<String, Object> existing, Map<String, Object> newSchedule) {
         if (newSchedule == null) return existing;
         Map<String, Object> result = new LinkedHashMap<>();
@@ -133,4 +138,7 @@ public class SupabaseUserProfileStore implements UserProfileStore {
         }
         return result;
     }
+
+    private record ExistingData(String year, List<String> completedCourses,
+                                Map<String, Object> preferences, Map<String, Object> schedules) {}
 }
