@@ -132,7 +132,7 @@ public class SchedulerNode implements NodeAction<SubgraphState> {
         if (!result.success()) {
             ErrorInfo err = new ErrorInfo("scheduler", "AGENT_ERROR", result.error(), false);
             return Map.of(
-                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "subgraph_error_handler"),
                     "nodeHistory",  "scheduler"
             );
         }
@@ -143,6 +143,7 @@ public class SchedulerNode implements NodeAction<SubgraphState> {
     }
 
     public String route(SubgraphState state) {
+        if (state.currentError() != null) return "subgraph_error_handler";
         return "dispatcher";
     }
 

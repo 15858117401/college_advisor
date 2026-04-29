@@ -175,7 +175,8 @@ public class ParentGraph {
                                "error_handler",      "error_handler"))
                 .addConditionalEdges("execution_subgraph", edge_async(execSub::route),
                         Map.of("output",        "output",
-                               "error_handler", "error_handler"))
+                               "error_handler", "error_handler",
+                               "fatal_error",   "fatal_error"))
                 .addConditionalEdges("error_handler", edge_async(errHandler::route),
                         Map.of("router",             "router",
                                "simple_task",        "simple_task",

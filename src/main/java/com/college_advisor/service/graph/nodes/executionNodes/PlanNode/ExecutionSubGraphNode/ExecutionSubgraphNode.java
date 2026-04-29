@@ -45,11 +45,11 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
         ).get();
 
         if (result.currentError() != null) {
-            System.out.println("[execution_subgraph] subgraph failed: " + result.currentError().message);
-            ErrorInfo err = new ErrorInfo(
-                    "execution_subgraph", "SUBGRAPH_ERROR", result.currentError().message, false);
+            ErrorInfo inner = result.currentError();
+            System.out.println("[execution_subgraph] subgraph failed: " + inner.message);
+            ErrorInfo err = new ErrorInfo("execution_subgraph", inner.type, inner.message, false);
             return Map.of(
-                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "fatal_error"),
                     "nodeHistory",  "execution_subgraph"
             );
         }
@@ -63,7 +63,7 @@ public class ExecutionSubgraphNode implements NodeAction<MainState> {
     }
 
     public String route(MainState state) throws Exception {
-        if (state.currentError() != null) return "error_handler";
+        if (state.currentError() != null) return "fatal_error";
         return "output";
     }
 }

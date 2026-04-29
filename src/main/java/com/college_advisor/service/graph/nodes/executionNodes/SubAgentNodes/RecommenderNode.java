@@ -98,7 +98,7 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
         if (!result.success()) {
             ErrorInfo err = new ErrorInfo("recommender", "AGENT_ERROR", result.error(), true);
             return Map.of(
-                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "subgraph_error_handler"),
                     "nodeHistory",  "recommender"
             );
         }
@@ -109,6 +109,7 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
     }
 
     public String route(SubgraphState state) {
+        if (state.currentError() != null) return "subgraph_error_handler";
         return "dispatcher";
     }
 

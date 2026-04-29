@@ -21,7 +21,7 @@ public class DispatcherNode implements NodeAction<SubgraphState> {
     }
 
     public String route(SubgraphState state) {
-        if (state.currentError() != null) return "subgraph_output";
+        if (state.currentError() != null) return "subgraph_error_handler";
         String taskId = state.currentTaskId();
         if (taskId.isEmpty()) return "subgraph_output";
         return state.plan().chains().stream()

@@ -10,7 +10,6 @@ import com.college_advisor.service.tools.CourseDataTools;
 import com.college_advisor.service.tools.GraduationTools;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
-import dev.langchain4j.service.SystemMessage;
 import org.bsc.langgraph4j.action.NodeAction;
 
 import java.util.List;
@@ -89,13 +88,14 @@ public class CoursePlannerNode implements NodeAction<SubgraphState> {
             System.err.println("[course_planner] agent error: " + e.getMessage());
             ErrorInfo err = new ErrorInfo("course_planner", "AGENT_ERROR", e.getMessage(), false);
             return Map.of(
-                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
+                    "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "subgraph_error_handler"),
                     "nodeHistory",  "course_planner"
             );
         }
     }
 
     public String route(SubgraphState state) {
+        if (state.currentError() != null) return "subgraph_error_handler";
         return "dispatcher";
     }
 
