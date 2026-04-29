@@ -58,7 +58,8 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
                            GraduationTools graduation,
                            ProfessorRatingTools profRating,
                            SkillTools skill) {
-        this.reactAgent = new ReactAgent(model, SYSTEM_PROMPT, courseData, sections, graduation, profRating, skill);
+        this.reactAgent = new ReactAgent(model, SYSTEM_PROMPT, 20,
+                new Object[]{courseData, sections, graduation, profRating, skill});
     }
 
     public RecommenderNode() {
