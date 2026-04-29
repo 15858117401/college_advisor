@@ -17,6 +17,8 @@ import dev.langchain4j.model.chat.listener.ChatModelListener;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.InputStream;
@@ -24,47 +26,62 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
- * Braintrust evaluation harness — observability only, no accuracy scoring.
+ * Braintrust eval — cases categorized by route for selective runs.
  *
- * Logs per-case: actual route, node history, plan (if generated),
- * per-LLM-call tool names + tokens + latency.
- *
- * Run: ./mvnw test -Dtest=BraintrustEvalTest
+ * Run one category:  ./mvnw test -Dtest="BraintrustEvalTest#runSimpleTask"
+ * Run all (sequential): ./mvnw test -Dtest=BraintrustEvalTest
+ * Run all concurrently: ./mvnw test -Dtest=BraintrustEvalConcurrentTest
  */
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class BraintrustEvalTest {
 
     private static final String PROJECT_NAME = "college-advisor";
     private static final DateTimeFormatter FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss").withZone(ZoneOffset.UTC);
 
-    // ── Eval inputs: representative cases from each route ──────────────────────
-    private static final List<String> INPUTS = List.of(
+    // ── Input sets by route ───────────────────────────────────────────────────
 
-            // simple_task — lookup / filter / search
-            "What is STAT 432?",
-            "What are the prerequisites for STAT 425?",
-            "Which STAT courses teach Python?",
-            "Who teaches STAT 432?",
-            "Which courses list STAT 400 as a prerequisite?",
+    static Stream<String> simpleTaskInputs() {
+        return Stream.of(
+                "What is STAT 432?",
+                "What are the prerequisites for STAT 425?",
+                "Which STAT courses teach Python?",
+                "Who teaches STAT 432?",
+                "Which courses list STAT 400 as a prerequisite?",
+                "What is the average GPA in STAT 410?",
+                "Are there any STAT courses related to probability theory?"
+        );
+    }
 
-            // clarify — missing context
-            "Help me choose courses",
-            "I am a junior in the STAT major. What should I take next?",
+    static Stream<String> clarifyInputs() {
+        return Stream.of(
+                "Help me choose courses",
+                "I am a junior in the STAT major. What should I take next?",
+                "What should I take this semester?",
+                "Help me plan my degree"
+        );
+    }
 
-            // build_single_plan — single advising goal with sufficient context
-            "I am a sophomore in the STAT major and I have completed STAT 100 and STAT 200. Recommend me 3 courses for next semester.",
-            "I am a junior in the STAT major and I want to take STAT 400 and STAT 432 next semester. Help me build a schedule that avoids Friday classes.",
-            "I am a junior in the STAT major and have completed STAT 100, STAT 200, STAT 400, and STAT 410. Help me plan my remaining semesters to graduate on time.",
+    static Stream<String> buildSinglePlanInputs() {
+        return Stream.of(
+                "I am a sophomore in the STAT major and I have completed STAT 100 and STAT 200. Recommend me 3 courses for next semester.",
+                "I want to study data science. I am a junior in the STAT major and have already taken STAT 107 and STAT 200. Recommend me some courses.",
+                "I am a junior in the STAT major and I want to take STAT 400 and STAT 432 next semester. Help me build a schedule that avoids Friday classes.",
+                "I am a junior in the STAT major and have completed STAT 100, STAT 200, STAT 400, and STAT 410. Help me plan my remaining semesters to graduate on time."
+        );
+    }
 
-            // planner — two or more separable advising goals
-            "I am a sophomore in the STAT major and have completed STAT 100 and STAT 107. Recommend me courses for next semester, then build me a schedule around them.",
-            "I am a junior in the STAT major and have completed STAT 200, STAT 400, and STAT 410. I still need 2 electives — recommend them and then build me a schedule for next semester."
-    );
+    static Stream<String> plannerInputs() {
+        return Stream.of(
+                "I am a sophomore in the STAT major and have completed STAT 100 and STAT 107. Recommend me courses for next semester, then build me a schedule around them.",
+                "I am a junior in the STAT major and have completed STAT 200, STAT 400, and STAT 410. I still need 2 electives — recommend them and then build me a schedule for next semester.",
+                "I am a sophomore in the STAT major and have completed STAT 107 and STAT 200. Recommend what I should take next semester and also map out the rest of my degree."
+        );
+    }
 
-    // ──────────────────────────────────────────────────────────────────────────
+    // ── Shared infrastructure (sequential cases share listener safely) ─────────
 
     private static HikariDataSource         dataSource;
     private static CompiledGraph<MainState>  graph;
@@ -86,19 +103,16 @@ class BraintrustEvalTest {
         String tavilyApiKey   = props.getProperty("tavily.api-key");
         String braintrustKey  = props.getProperty("braintrust.api-key");
 
-        // Shared listener — injected into both ChatModel and RouterClient
         listener = new LlmEventListener();
-        List<ChatModelListener> listenerList = List.of(listener);
+        List<ChatModelListener> ll = List.of(listener);
 
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
                 .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(dashApiKey)
                 .modelName(modelName)
                 .temperature(0.2)
-                .listeners(listenerList)
+                .listeners(ll)
                 .build();
-
-        RouterClient routerClient = new RouterClient(dashApiKey, modelName, listenerList);
 
         HikariConfig hikari = new HikariConfig();
         hikari.setJdbcUrl(props.getProperty("spring.datasource.url"));
@@ -110,14 +124,14 @@ class BraintrustEvalTest {
         EmbeddingClient embeddingClient = new EmbeddingClient(dashApiKey, embeddingModel, 768);
         TavilyClient tavily = new TavilyClient(tavilyApiKey);
 
-        CourseDataTools    courseData  = new CourseDataTools(jdbc, embeddingClient);
-        CourseSectionTools sections    = new CourseSectionTools(jdbc);
-        GraduationTools    graduation  = new GraduationTools(jdbc);
-        ProfessorRatingTools profRating = new ProfessorRatingTools(tavily);
-        SkillTools         skill       = new SkillTools(jdbc);
-
-        graph = ParentGraph.build(routerClient, chatModel,
-                courseData, sections, graduation, profRating, skill);
+        graph = ParentGraph.build(
+                new RouterClient(dashApiKey, modelName, ll),
+                chatModel,
+                new CourseDataTools(jdbc, embeddingClient),
+                new CourseSectionTools(jdbc),
+                new GraduationTools(jdbc),
+                new ProfessorRatingTools(tavily),
+                new SkillTools(jdbc));
 
         braintrust = new BraintrustLogger(braintrustKey);
         String experimentName = PROJECT_NAME + "-" + FMT.format(Instant.now());
@@ -130,32 +144,53 @@ class BraintrustEvalTest {
         if (dataSource != null) dataSource.close();
     }
 
-    @Test
-    @Order(1)
-    void runEval() throws Exception {
-        for (String input : INPUTS) {
-            runSingleCase(input);
-        }
+    // ── Per-category parameterized tests ──────────────────────────────────────
+
+    @ParameterizedTest(name = "[simple_task] {0}")
+    @MethodSource("simpleTaskInputs")
+    void runSimpleTask(String input) throws Exception {
+        runSingleCase(input);
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
+    @ParameterizedTest(name = "[clarify] {0}")
+    @MethodSource("clarifyInputs")
+    void runClarify(String input) throws Exception {
+        runSingleCase(input);
+    }
 
-    private void runSingleCase(String input) throws Exception {
-        listener.reset();
+    @ParameterizedTest(name = "[build_single_plan] {0}")
+    @MethodSource("buildSinglePlanInputs")
+    void runBuildSinglePlan(String input) throws Exception {
+        runSingleCase(input);
+    }
+
+    @ParameterizedTest(name = "[planner] {0}")
+    @MethodSource("plannerInputs")
+    void runPlanner(String input) throws Exception {
+        runSingleCase(input);
+    }
+
+    // ── Core logic ────────────────────────────────────────────────────────────
+
+    static void runSingleCase(String input,
+                               LlmEventListener caseListener,
+                               CompiledGraph<MainState> caseGraph,
+                               BraintrustLogger bt,
+                               String expId) throws Exception {
+        caseListener.reset();
 
         long wallStart = System.currentTimeMillis();
         MainState state;
         try {
-            state = graph.invoke(Map.of("userInput", input)).get();
+            state = caseGraph.invoke(Map.of("userInput", input)).get();
         } catch (Exception e) {
             System.err.printf("[BraintrustEvalTest] graph.invoke failed for [%s]: %s%n", input, e);
             return;
         }
         long wallLatencyMs = System.currentTimeMillis() - wallStart;
 
-        List<LlmCallEvent> calls = listener.snapshot();
+        List<LlmCallEvent> calls = caseListener.snapshot();
 
-        // Per-call detail: model, tokens, latency, tool calls made in that turn
         List<Map<String, Object>> llmCallMaps = new ArrayList<>();
         for (LlmCallEvent call : calls) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -176,36 +211,32 @@ class BraintrustEvalTest {
 
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("totalLatencyMs",   wallLatencyMs);
-        metrics.put("promptTokens",     listener.totalPromptTokens());
-        metrics.put("completionTokens", listener.totalCompletionTokens());
-        metrics.put("totalTokens",      listener.totalTokens());
+        metrics.put("promptTokens",     caseListener.totalPromptTokens());
+        metrics.put("completionTokens", caseListener.totalCompletionTokens());
+        metrics.put("totalTokens",      caseListener.totalTokens());
         metrics.put("llmCallCount",     calls.size());
 
-        BraintrustEvent event = new BraintrustEvent(
+        bt.logEvent(expId, new BraintrustEvent(
                 UUID.randomUUID().toString(),
                 input,
                 state.response() != null ? state.response() : "",
                 metadata,
                 metrics,
-                List.of(state.routeDecision())   // tag = actual route taken
-        );
+                List.of(state.routeDecision())));
 
-        braintrust.logEvent(experimentId, event);
-
-        System.out.printf("[eval] route=%-20s | latency=%5dms | tokens=%4d (p=%4d c=%3d) | calls=%d%n",
+        System.out.printf("[eval] route=%-20s | latency=%5dms | tokens=%4d (p=%4d c=%3d) | calls=%d | input=%.60s%n",
                 state.routeDecision(), wallLatencyMs,
-                listener.totalTokens(), listener.totalPromptTokens(),
-                listener.totalCompletionTokens(), calls.size());
+                caseListener.totalTokens(), caseListener.totalPromptTokens(),
+                caseListener.totalCompletionTokens(), calls.size(), input);
     }
 
-    /**
-     * Converts a Plan into a JSON-friendly structure for Braintrust metadata.
-     * Returns null if no plan was generated (clarify / simple_task routes).
-     */
-    private static Object serializePlan(Plan plan) {
-        if (plan == null || plan.chains() == null || plan.chains().isEmpty()) {
-            return null;
-        }
+    // Convenience overload for sequential tests that share the static state
+    private void runSingleCase(String input) throws Exception {
+        runSingleCase(input, listener, graph, braintrust, experimentId);
+    }
+
+    static Object serializePlan(Plan plan) {
+        if (plan == null || plan.chains() == null || plan.chains().isEmpty()) return null;
         List<List<Map<String, Object>>> chains = new ArrayList<>();
         for (List<PlanTask> chain : plan.chains()) {
             List<Map<String, Object>> serializedChain = new ArrayList<>();
