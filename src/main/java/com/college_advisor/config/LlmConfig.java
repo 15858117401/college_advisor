@@ -1,5 +1,8 @@
 package com.college_advisor.config;
 
+import com.college_advisor.service.conversation.ConversationService;
+import com.college_advisor.service.conversation.ConversationStore;
+import com.college_advisor.service.conversation.SupabaseConversationStore;
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
@@ -78,6 +81,17 @@ public class LlmConfig {
     @Bean
     public SkillTools skillTools(JdbcTemplate jdbc) {
         return new SkillTools(jdbc);
+    }
+
+    @Bean
+    public ConversationStore conversationStore(JdbcTemplate jdbc) {
+        return new SupabaseConversationStore(jdbc);
+    }
+
+    @Bean
+    public ConversationService conversationService(CompiledGraph<MainState> compiledGraph,
+                                                    ConversationStore conversationStore) {
+        return new ConversationService(compiledGraph, conversationStore);
     }
 
     @Bean
