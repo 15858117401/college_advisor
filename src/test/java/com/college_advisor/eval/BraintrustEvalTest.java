@@ -2,13 +2,13 @@ package com.college_advisor.eval;
 
 import com.college_advisor.eval.braintrust.BraintrustEvent;
 import com.college_advisor.eval.braintrust.BraintrustLogger;
-import com.college_advisor.eval.dataset.EvalCase;
-import com.college_advisor.eval.dataset.EvalDataset;
 import com.college_advisor.eval.listener.LlmCallEvent;
 import com.college_advisor.eval.listener.LlmEventListener;
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
+import com.college_advisor.service.graph.state.Plan;
+import com.college_advisor.service.graph.state.PlanTask;
 import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.college_advisor.service.tools.*;
 import com.zaxxer.hikari.HikariConfig;
@@ -26,11 +26,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * Braintrust evaluation harness.
+ * Braintrust evaluation harness — observability only, no accuracy scoring.
  *
- * Runs all EvalDataset.CASES through the full graph pipeline,
- * captures token usage and latency via LlmEventListener,
- * and logs results to a new Braintrust experiment.
+ * Logs per-case: actual route, node history, plan (if generated),
+ * per-LLM-call tool names + tokens + latency.
  *
  * Run: ./mvnw test -Dtest=BraintrustEvalTest
  */
@@ -41,11 +40,37 @@ class BraintrustEvalTest {
     private static final DateTimeFormatter FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss").withZone(ZoneOffset.UTC);
 
-    private static HikariDataSource        dataSource;
-    private static CompiledGraph<MainState> graph;
-    private static LlmEventListener        listener;
-    private static BraintrustLogger        braintrust;
-    private static String                  experimentId;
+    // ── Eval inputs: representative cases from each route ──────────────────────
+    private static final List<String> INPUTS = List.of(
+
+            // simple_task — lookup / filter / search
+            "What is STAT 432?",
+            "What are the prerequisites for STAT 425?",
+            "Which STAT courses teach Python?",
+            "Who teaches STAT 432?",
+            "Which courses list STAT 400 as a prerequisite?",
+
+            // clarify — missing context
+            "Help me choose courses",
+            "I am a junior in the STAT major. What should I take next?",
+
+            // build_single_plan — single advising goal with sufficient context
+            "I am a sophomore in the STAT major and I have completed STAT 100 and STAT 200. Recommend me 3 courses for next semester.",
+            "I am a junior in the STAT major and I want to take STAT 400 and STAT 432 next semester. Help me build a schedule that avoids Friday classes.",
+            "I am a junior in the STAT major and have completed STAT 100, STAT 200, STAT 400, and STAT 410. Help me plan my remaining semesters to graduate on time.",
+
+            // planner — two or more separable advising goals
+            "I am a sophomore in the STAT major and have completed STAT 100 and STAT 107. Recommend me courses for next semester, then build me a schedule around them.",
+            "I am a junior in the STAT major and have completed STAT 200, STAT 400, and STAT 410. I still need 2 electives — recommend them and then build me a schedule for next semester."
+    );
+
+    // ──────────────────────────────────────────────────────────────────────────
+
+    private static HikariDataSource         dataSource;
+    private static CompiledGraph<MainState>  graph;
+    private static LlmEventListener         listener;
+    private static BraintrustLogger         braintrust;
+    private static String                   experimentId;
 
     @BeforeAll
     static void setUp() throws Exception {
@@ -61,11 +86,10 @@ class BraintrustEvalTest {
         String tavilyApiKey   = props.getProperty("tavily.api-key");
         String braintrustKey  = props.getProperty("braintrust.api-key");
 
-        // 1. Shared listener — injected into both ChatModel and RouterClient
+        // Shared listener — injected into both ChatModel and RouterClient
         listener = new LlmEventListener();
         List<ChatModelListener> listenerList = List.of(listener);
 
-        // 2. ChatModel with listener
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
                 .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(dashApiKey)
@@ -74,10 +98,8 @@ class BraintrustEvalTest {
                 .listeners(listenerList)
                 .build();
 
-        // 3. RouterClient with listener (uses the new overload)
         RouterClient routerClient = new RouterClient(dashApiKey, modelName, listenerList);
 
-        // 4. DB + tools (same pattern as SimpleTaskLlmTest)
         HikariConfig hikari = new HikariConfig();
         hikari.setJdbcUrl(props.getProperty("spring.datasource.url"));
         hikari.setUsername(props.getProperty("spring.datasource.username").strip());
@@ -94,11 +116,9 @@ class BraintrustEvalTest {
         ProfessorRatingTools profRating = new ProfessorRatingTools(tavily);
         SkillTools         skill       = new SkillTools(jdbc);
 
-        // 5. Compile full production graph
         graph = ParentGraph.build(routerClient, chatModel,
                 courseData, sections, graduation, profRating, skill);
 
-        // 6. Create Braintrust experiment
         braintrust = new BraintrustLogger(braintrustKey);
         String experimentName = PROJECT_NAME + "-" + FMT.format(Instant.now());
         experimentId = braintrust.createExperiment(PROJECT_NAME, experimentName);
@@ -113,30 +133,29 @@ class BraintrustEvalTest {
     @Test
     @Order(1)
     void runEval() throws Exception {
-        for (EvalCase evalCase : EvalDataset.CASES) {
-            runSingleCase(evalCase);
+        for (String input : INPUTS) {
+            runSingleCase(input);
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
+    // ──────────────────────────────────────────────────────────────────────────
 
-    private void runSingleCase(EvalCase evalCase) throws Exception {
+    private void runSingleCase(String input) throws Exception {
         listener.reset();
 
         long wallStart = System.currentTimeMillis();
         MainState state;
         try {
-            state = graph.invoke(Map.of("userInput", evalCase.input())).get();
+            state = graph.invoke(Map.of("userInput", input)).get();
         } catch (Exception e) {
-            System.err.printf("[BraintrustEvalTest] graph.invoke failed for [%s]: %s%n",
-                    evalCase.input(), e.getMessage());
+            System.err.printf("[BraintrustEvalTest] graph.invoke failed for [%s]: %s%n", input, e);
             return;
         }
         long wallLatencyMs = System.currentTimeMillis() - wallStart;
 
         List<LlmCallEvent> calls = listener.snapshot();
 
-        // Build per-call detail for metadata
+        // Per-call detail: model, tokens, latency, tool calls made in that turn
         List<Map<String, Object>> llmCallMaps = new ArrayList<>();
         for (LlmCallEvent call : calls) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -145,14 +164,15 @@ class BraintrustEvalTest {
             m.put("completionTokens", call.completionTokens());
             m.put("totalTokens",      call.totalTokens());
             m.put("latencyMs",        call.latencyMs());
+            m.put("toolCalls",        call.toolCalls());
             llmCallMaps.add(m);
         }
 
         Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("route",         state.routeDecision());
-        metadata.put("nodeHistory",   state.nodeHistory());
-        metadata.put("expectedRoute", evalCase.expectedRoute());
-        metadata.put("llmCalls",      llmCallMaps);
+        metadata.put("route",       state.routeDecision());
+        metadata.put("nodeHistory", state.nodeHistory());
+        metadata.put("plan",        serializePlan(state.plan()));
+        metadata.put("llmCalls",    llmCallMaps);
 
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("totalLatencyMs",   wallLatencyMs);
@@ -163,11 +183,11 @@ class BraintrustEvalTest {
 
         BraintrustEvent event = new BraintrustEvent(
                 UUID.randomUUID().toString(),
-                evalCase.input(),
+                input,
                 state.response() != null ? state.response() : "",
                 metadata,
                 metrics,
-                List.of(evalCase.expectedRoute())
+                List.of(state.routeDecision())   // tag = actual route taken
         );
 
         braintrust.logEvent(experimentId, event);
@@ -176,5 +196,29 @@ class BraintrustEvalTest {
                 state.routeDecision(), wallLatencyMs,
                 listener.totalTokens(), listener.totalPromptTokens(),
                 listener.totalCompletionTokens(), calls.size());
+    }
+
+    /**
+     * Converts a Plan into a JSON-friendly structure for Braintrust metadata.
+     * Returns null if no plan was generated (clarify / simple_task routes).
+     */
+    private static Object serializePlan(Plan plan) {
+        if (plan == null || plan.chains() == null || plan.chains().isEmpty()) {
+            return null;
+        }
+        List<List<Map<String, Object>>> chains = new ArrayList<>();
+        for (List<PlanTask> chain : plan.chains()) {
+            List<Map<String, Object>> serializedChain = new ArrayList<>();
+            for (PlanTask task : chain) {
+                Map<String, Object> t = new LinkedHashMap<>();
+                t.put("id",          task.id());
+                t.put("taskType",    task.taskType());
+                t.put("goal",        task.goal());
+                t.put("constraints", task.constraints());
+                serializedChain.add(t);
+            }
+            chains.add(serializedChain);
+        }
+        return chains;
     }
 }

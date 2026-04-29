@@ -1,5 +1,6 @@
 package com.college_advisor.eval.listener;
 
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.listener.ChatModelErrorContext;
@@ -50,6 +51,7 @@ class LlmEventListenerTest {
         assertEquals(50, e.completionTokens());
         assertEquals(150, e.totalTokens());
         assertTrue(e.latencyMs() >= 0, "latency should be non-negative");
+        assertEquals(List.of(), e.toolCalls(), "no tool calls in plain text response");
     }
 
     @Test
@@ -110,6 +112,31 @@ class LlmEventListenerTest {
         assertEquals(1, listener.snapshot().size());
         assertEquals("ERROR", listener.snapshot().get(0).modelName());
         assertTrue(listener.snapshot().get(0).latencyMs() >= 0);
+    }
+
+    @Test
+    void capturesToolCallNames() {
+        LlmEventListener listener = new LlmEventListener();
+
+        ChatRequest req = ChatRequest.builder()
+                .messages(List.of(UserMessage.from("search for something")))
+                .build();
+        AiMessage aiWithTools = AiMessage.from(List.of(
+                ToolExecutionRequest.builder().id("1").name("searchCourses").arguments("{}").build(),
+                ToolExecutionRequest.builder().id("2").name("filterCourses").arguments("{}").build()
+        ));
+        ChatResponse res = ChatResponse.builder()
+                .aiMessage(aiWithTools)
+                .modelName("qwen-plus")
+                .tokenUsage(new TokenUsage(50, 10))
+                .build();
+
+        Map<Object, Object> attrs = new HashMap<>();
+        listener.onRequest(new ChatModelRequestContext(req, null, attrs));
+        listener.onResponse(new ChatModelResponseContext(res, req, null, attrs));
+
+        LlmCallEvent e = listener.snapshot().get(0);
+        assertEquals(List.of("searchCourses", "filterCourses"), e.toolCalls());
     }
 
     @Test

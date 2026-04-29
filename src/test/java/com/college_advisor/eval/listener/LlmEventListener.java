@@ -1,5 +1,7 @@
 package com.college_advisor.eval.listener;
 
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.listener.ChatModelErrorContext;
 import dev.langchain4j.model.chat.listener.ChatModelListener;
 import dev.langchain4j.model.chat.listener.ChatModelRequestContext;
@@ -13,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Captures per-call token usage and latency from langchain4j.
+ * Captures per-call token usage, latency, and tool call names from langchain4j.
  * Thread-safe: safe for concurrent async nodes (planner route).
  * No dependency on Braintrust or graph code.
  */
@@ -43,13 +45,21 @@ public class LlmEventListener implements ChatModelListener {
             modelName = ctx.modelProvider() != null ? ctx.modelProvider().name() : "unknown";
         }
 
-        events.add(new LlmCallEvent(modelName, prompt, completion, total, latencyMs));
+        List<String> toolCalls = List.of();
+        AiMessage aiMsg = ctx.chatResponse().aiMessage();
+        if (aiMsg != null && aiMsg.hasToolExecutionRequests()) {
+            toolCalls = aiMsg.toolExecutionRequests().stream()
+                    .map(ToolExecutionRequest::name)
+                    .toList();
+        }
+
+        events.add(new LlmCallEvent(modelName, prompt, completion, total, latencyMs, toolCalls));
     }
 
     @Override
     public void onError(ChatModelErrorContext ctx) {
         long latencyMs = computeLatency(ctx.attributes());
-        events.add(new LlmCallEvent("ERROR", 0, 0, 0, latencyMs));
+        events.add(new LlmCallEvent("ERROR", 0, 0, 0, latencyMs, List.of()));
     }
 
     private long computeLatency(Map<Object, Object> attributes) {
