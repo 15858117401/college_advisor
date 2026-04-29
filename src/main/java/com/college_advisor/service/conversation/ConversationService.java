@@ -13,24 +13,28 @@ public class ConversationService {
     private final CompiledGraph<MainState> graph;
     private final ConversationStore store;
     private final DistillationService distillation;
+    private final ProfileExtractor profileExtractor;
     private final Executor executor;
 
-    /** Production constructor — uses the common fork-join pool for async distillation */
+    /** Production constructor */
     public ConversationService(CompiledGraph<MainState> graph,
                                ConversationStore store,
-                               DistillationService distillation) {
-        this(graph, store, distillation, ForkJoinPool.commonPool());
+                               DistillationService distillation,
+                               ProfileExtractor profileExtractor) {
+        this(graph, store, distillation, profileExtractor, ForkJoinPool.commonPool());
     }
 
     /** Test constructor — accepts a custom executor (e.g. Runnable::run for synchronous execution) */
     ConversationService(CompiledGraph<MainState> graph,
                         ConversationStore store,
                         DistillationService distillation,
+                        ProfileExtractor profileExtractor,
                         Executor executor) {
-        this.graph        = graph;
-        this.store        = store;
-        this.distillation = distillation;
-        this.executor     = executor;
+        this.graph            = graph;
+        this.store            = store;
+        this.distillation     = distillation;
+        this.profileExtractor = profileExtractor;
+        this.executor         = executor;
     }
 
     public String createConversation(String userId) {
@@ -57,10 +61,11 @@ public class ConversationService {
                 : summary + "\nuser: " + userInput + "\nassistant: " + response;
         store.updateSummary(userId, conversationId, newSummary);
 
-        // Fire-and-forget: distill asynchronously, does not block response
+        // Fire-and-forget: both run concurrently, neither blocks the response
         CompletableFuture.runAsync(
-                () -> distillation.distillIfNeeded(userId, conversationId, newSummary),
-                executor);
+                () -> distillation.distillIfNeeded(userId, conversationId, newSummary), executor);
+        CompletableFuture.runAsync(
+                () -> profileExtractor.extractIfNeeded(userId, newSummary), executor);
 
         return response;
     }

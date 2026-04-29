@@ -18,6 +18,9 @@ import java.io.InputStream;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
+import com.college_advisor.service.conversation.UserProfileStore;
+import com.college_advisor.service.conversation.SupabaseUserProfileStore;
+import com.college_advisor.service.conversation.ProfileExtractor;
 
 /**
  * Comprehensive multi-turn conversation tests covering reference resolution,
@@ -74,7 +77,10 @@ class MultiTurnComprehensiveTest {
                 router, chatModel, courseData, sections, graduation, profRating, skill);
 
         store   = new SupabaseConversationStore(jdbc);
-        service = new ConversationService(graph, store, new DistillationService(store, chatModel));
+        UserProfileStore profileStore = new SupabaseUserProfileStore(jdbc);
+        service = new ConversationService(graph, store,
+                new DistillationService(store, chatModel),
+                new ProfileExtractor(profileStore, chatModel));
 
         jdbc.update("INSERT INTO users (id) VALUES (?::uuid) ON CONFLICT DO NOTHING", TEST_USER_ID);
     }

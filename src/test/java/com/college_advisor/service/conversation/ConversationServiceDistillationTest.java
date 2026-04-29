@@ -68,6 +68,14 @@ class ConversationServiceDistillationTest {
         }
     }
 
+    static ProfileExtractor noopExtractor() {
+        return new ProfileExtractor(
+                (uid, p) -> {},
+                new dev.langchain4j.model.chat.ChatModel() {
+                    @Override public String chat(String userMessage) { return "{}"; }
+                });
+    }
+
     // ── tests ────────────────────────────────────────────────────────────────
 
     @Test
@@ -78,7 +86,7 @@ class ConversationServiceDistillationTest {
         RecordingDistillationService recording = new RecordingDistillationService();
 
         ConversationService service = new ConversationService(
-                stubGraph, store, recording, Runnable::run); // synchronous executor
+                stubGraph, store, recording, noopExtractor(), Runnable::run); // synchronous executor
 
         // Act
         service.chat(USER_ID, CONV_ID, "test input");
@@ -99,7 +107,7 @@ class ConversationServiceDistillationTest {
         RecordingDistillationService recording = new RecordingDistillationService();
 
         ConversationService service = new ConversationService(
-                stubGraph, store, recording, Runnable::run);
+                stubGraph, store, recording, noopExtractor(), Runnable::run);
 
         service.chat(USER_ID, CONV_ID, "test input");
 
@@ -126,7 +134,7 @@ class ConversationServiceDistillationTest {
         };
 
         ConversationService service = new ConversationService(
-                stubGraph, store, checkingService, Runnable::run);
+                stubGraph, store, checkingService, noopExtractor(), Runnable::run);
 
         service.chat(USER_ID, CONV_ID, "input");
 
