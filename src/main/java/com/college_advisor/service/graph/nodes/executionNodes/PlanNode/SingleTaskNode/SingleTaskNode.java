@@ -1,5 +1,6 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.SingleTaskNode;
 
+import com.college_advisor.service.conversation.ConversationMessage;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
@@ -16,6 +17,7 @@ import org.bsc.langgraph4j.action.NodeAction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class SingleTaskNode implements NodeAction<MainState> {
 
@@ -93,7 +95,7 @@ public class SingleTaskNode implements NodeAction<MainState> {
         var response = model.chat(ChatRequest.builder()
                 .messages(List.of(
                         SystemMessage.from(SYSTEM_PROMPT),
-                        UserMessage.from(state.userInput())))
+                        UserMessage.from(buildContextualInput(state.userInput(), state.conversationHistory()))))
                 .build());
 
         Plan plan = parsePlan(response.aiMessage().text(), state.userInput());
@@ -112,6 +114,15 @@ public class SingleTaskNode implements NodeAction<MainState> {
     public String route(MainState state) throws Exception {
         if (state.currentError() != null) return "error_handler";
         return "execution_subgraph";
+    }
+
+    private static String buildContextualInput(String userInput,
+            java.util.List<ConversationMessage> history) {
+        if (history == null || history.isEmpty()) return userInput;
+        String historyText = history.stream()
+                .map(m -> m.role() + ": " + m.content())
+                .collect(Collectors.joining("\n"));
+        return "Conversation history:\n" + historyText + "\n\nCurrent request: " + userInput;
     }
 
     private UserPreferences extractPreferences(String userInput) {
