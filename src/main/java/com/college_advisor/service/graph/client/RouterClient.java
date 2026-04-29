@@ -1,8 +1,10 @@
 package com.college_advisor.service.graph.client;
 
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.listener.ChatModelListener;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 
+import java.util.List;
 import java.util.Set;
 
 public class RouterClient {
@@ -19,6 +21,18 @@ public class RouterClient {
                 .modelName(modelName)
                 .temperature(0.0)
                 .maxTokens(800)
+                .build();
+    }
+
+    /** Observability overload — used by eval tests to inject a shared listener. */
+    public RouterClient(String apiKey, String modelName, List<ChatModelListener> listeners) {
+        this.model = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
+                .apiKey(apiKey)
+                .modelName(modelName)
+                .temperature(0.0)
+                .maxTokens(800)
+                .listeners(listeners)
                 .build();
     }
 
