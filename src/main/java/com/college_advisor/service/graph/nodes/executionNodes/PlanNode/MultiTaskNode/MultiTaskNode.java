@@ -1,6 +1,5 @@
 package com.college_advisor.service.graph.nodes.executionNodes.PlanNode.MultiTaskNode;
 
-import com.college_advisor.service.conversation.ConversationMessage;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
@@ -17,7 +16,6 @@ import org.bsc.langgraph4j.action.NodeAction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class MultiTaskNode implements NodeAction<MainState> {
 
@@ -142,7 +140,7 @@ public class MultiTaskNode implements NodeAction<MainState> {
         var response = model.chat(ChatRequest.builder()
                 .messages(List.of(
                         SystemMessage.from(SYSTEM_PROMPT),
-                        UserMessage.from(buildContextualInput(state.userInput(), state.conversationHistory()))))
+                        UserMessage.from(buildContextualInput(state.userInput(), state.conversationSummary()))))
                 .build());
 
         Plan plan = parsePlan(response.aiMessage().text(), state.userInput());
@@ -163,13 +161,9 @@ public class MultiTaskNode implements NodeAction<MainState> {
         return "execution_subgraph";
     }
 
-    private static String buildContextualInput(String userInput,
-            java.util.List<ConversationMessage> history) {
-        if (history == null || history.isEmpty()) return userInput;
-        String historyText = history.stream()
-                .map(m -> m.role() + ": " + m.content())
-                .collect(Collectors.joining("\n"));
-        return "Conversation history:\n" + historyText + "\n\nCurrent request: " + userInput;
+    private static String buildContextualInput(String userInput, String summary) {
+        if (summary == null || summary.isEmpty()) return userInput;
+        return "Conversation history:\n" + summary + "\n\nCurrent request: " + userInput;
     }
 
     private UserPreferences extractPreferences(String userInput) {

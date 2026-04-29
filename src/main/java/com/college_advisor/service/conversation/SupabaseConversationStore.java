@@ -1,7 +1,6 @@
 package com.college_advisor.service.conversation;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import java.util.List;
 
 public class SupabaseConversationStore implements ConversationStore {
 
@@ -29,13 +28,16 @@ public class SupabaseConversationStore implements ConversationStore {
     }
 
     @Override
-    public List<ConversationMessage> loadHistory(String conversationId) {
-        return jdbc.query(
-                "SELECT role, content, turn_index FROM messages WHERE conversation_id = ?::uuid ORDER BY turn_index",
-                (rs, rowNum) -> new ConversationMessage(
-                        rs.getString("role"),
-                        rs.getString("content"),
-                        rs.getInt("turn_index")),
-                conversationId);
+    public String loadSummary(String userId, String conversationId) {
+        return jdbc.queryForObject(
+                "SELECT COALESCE(summary, '') FROM conversations WHERE id = ?::uuid AND user_id = ?::uuid",
+                String.class, conversationId, userId);
+    }
+
+    @Override
+    public void updateSummary(String userId, String conversationId, String summary) {
+        jdbc.update(
+                "UPDATE conversations SET summary = ? WHERE id = ?::uuid AND user_id = ?::uuid",
+                summary, conversationId, userId);
     }
 }

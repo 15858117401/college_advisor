@@ -61,31 +61,33 @@ class ConversationStoreTest {
     }
 
     @Test
-    void loadHistoryReturnsEmptyForNewConversation() {
+    void loadSummaryReturnsEmptyForNewConversation() {
         String convId = store.createConversation(TEST_USER_ID);
         createdConvIds.add(convId);
-        assertTrue(store.loadHistory(convId).isEmpty());
+        assertEquals("", store.loadSummary(TEST_USER_ID, convId));
     }
 
     @Test
-    void appendAndLoadMessagesInOrder() {
+    void updateAndLoadSummaryRoundTrip() {
+        String convId = store.createConversation(TEST_USER_ID);
+        createdConvIds.add(convId);
+
+        String summary = "user: What are STAT 400 prereqs?\nassistant: STAT 200 and MATH 231.";
+        store.updateSummary(TEST_USER_ID, convId, summary);
+        assertEquals(summary, store.loadSummary(TEST_USER_ID, convId));
+    }
+
+    @Test
+    void appendMessageStillWorksForArchival() {
         String convId = store.createConversation(TEST_USER_ID);
         createdConvIds.add(convId);
 
         store.appendMessage(convId, "user",      "Help me");
         store.appendMessage(convId, "assistant", "What would you like?");
-        store.appendMessage(convId, "user",      "Course recommendations");
 
-        List<ConversationMessage> history = store.loadHistory(convId);
-
-        assertEquals(3, history.size());
-        assertEquals("user",                   history.get(0).role());
-        assertEquals("Help me",                history.get(0).content());
-        assertEquals(0,                         history.get(0).turnIndex());
-        assertEquals("assistant",              history.get(1).role());
-        assertEquals(1,                         history.get(1).turnIndex());
-        assertEquals("user",                   history.get(2).role());
-        assertEquals("Course recommendations", history.get(2).content());
-        assertEquals(2,                         history.get(2).turnIndex());
+        int count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id = ?::uuid",
+                Integer.class, convId);
+        assertEquals(2, count);
     }
 }

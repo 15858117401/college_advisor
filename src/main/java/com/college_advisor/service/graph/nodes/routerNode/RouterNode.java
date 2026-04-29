@@ -39,7 +39,7 @@ public class RouterNode implements NodeAction<MainState> {
         if (client != null) {
             String input = state.userInput();
             System.out.println("[router] classifying input: " + input);
-            decision = client.classify(input, state.conversationHistory());
+            decision = client.classify(input, state.conversationSummary());
             System.out.println("[router] classified as: " + decision);
         } else {
             decision = fixedRoute;

@@ -12,11 +12,7 @@ import com.college_advisor.service.tools.ProfessorRatingTools;
 import dev.langchain4j.model.chat.ChatModel;
 import org.bsc.langgraph4j.action.NodeAction;
 
-import com.college_advisor.service.conversation.ConversationMessage;
-
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class SimpleTaskNode implements NodeAction<MainState> {
 
@@ -51,7 +47,7 @@ public class SimpleTaskNode implements NodeAction<MainState> {
             );
         }
 
-        ReactResult result = reactAgent.run(buildContextualInput(state.userInput(), state.conversationHistory()));
+        ReactResult result = reactAgent.run(buildContextualInput(state.userInput(), state.conversationSummary()));
         if (!result.success()) {
             ErrorInfo err = new ErrorInfo("simple_task", "AGENT_ERROR", result.error(), result.retryable());
             return Map.of(
@@ -65,12 +61,9 @@ public class SimpleTaskNode implements NodeAction<MainState> {
         );
     }
 
-    private static String buildContextualInput(String userInput, List<ConversationMessage> history) {
-        if (history == null || history.isEmpty()) return userInput;
-        String historyText = history.stream()
-                .map(m -> m.role() + ": " + m.content())
-                .collect(Collectors.joining("\n"));
-        return "Conversation history:\n" + historyText + "\n\nCurrent question: " + userInput;
+    private static String buildContextualInput(String userInput, String summary) {
+        if (summary == null || summary.isEmpty()) return userInput;
+        return "Conversation history:\n" + summary + "\n\nCurrent question: " + userInput;
     }
 
     public String route(MainState state) throws Exception {

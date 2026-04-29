@@ -11,7 +11,7 @@ public class DistillationService {
     private static final Logger log = LoggerFactory.getLogger(DistillationService.class);
 
     static final int DISTILL_THRESHOLD = 3000;  // chars — trigger distillation
-    static final int COMPRESSED_CAP    = 1000;  // chars — hard cap on compressed part
+    static final int COMPRESSED_CAP    = 2000;  // chars — hard cap on compressed part
 
     private static final String DISTILL_PROMPT =
             "Compress the following conversation history into a concise summary of at most 3 sentences. " +

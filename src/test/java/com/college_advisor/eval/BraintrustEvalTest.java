@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  */
 class BraintrustEvalTest {
 
-    private static final String PROJECT_NAME = "college-advisor";
+    private static final String PROJECT_NAME = "college_advisor";
     private static final DateTimeFormatter FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH-mm-ss").withZone(ZoneOffset.UTC);
 

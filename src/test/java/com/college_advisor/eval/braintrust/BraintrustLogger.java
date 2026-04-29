@@ -91,11 +91,14 @@ public class BraintrustLogger {
 
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                System.err.println("[BraintrustLogger] logEvent failed: HTTP "
+                System.err.println("[BraintrustLogger] logEvent FAILED: HTTP "
+                        + response.statusCode() + " — " + response.body());
+            } else {
+                System.out.println("[BraintrustLogger] logEvent OK: HTTP "
                         + response.statusCode() + " — " + response.body());
             }
         } catch (Exception e) {
-            System.err.println("[BraintrustLogger] logEvent error: " + e);
+            System.err.println("[BraintrustLogger] logEvent ERROR: " + e);
         }
     }
 }

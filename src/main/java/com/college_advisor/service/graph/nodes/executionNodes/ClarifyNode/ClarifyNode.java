@@ -1,13 +1,10 @@
 package com.college_advisor.service.graph.nodes.executionNodes.ClarifyNode;
 
-import com.college_advisor.service.conversation.ConversationMessage;
 import com.college_advisor.service.graph.state.MainState;
 import dev.langchain4j.model.chat.ChatModel;
 import org.bsc.langgraph4j.action.NodeAction;
 
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class ClarifyNode implements NodeAction<MainState> {
 
@@ -30,11 +27,7 @@ public class ClarifyNode implements NodeAction<MainState> {
             return Map.of("response", "stub: clarify 回复", "nodeHistory", "clarify");
         }
 
-        List<ConversationMessage> history = state.conversationHistory();
-        String historyText = history.stream()
-                .map(m -> m.role() + ": " + m.content())
-                .collect(Collectors.joining("\n"));
-
+        String historyText = state.conversationSummary();
         String contextPrefix = historyText.isEmpty()
                 ? ""
                 : "Conversation history:\n" + historyText + "\n\n";
