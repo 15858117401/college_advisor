@@ -96,7 +96,7 @@ public class RecommenderNode implements NodeAction<SubgraphState> {
 
         ReactResult result = reactAgent.run(input.toString());
         if (!result.success()) {
-            ErrorInfo err = new ErrorInfo("recommender", "AGENT_ERROR", result.error(), true);
+            ErrorInfo err = new ErrorInfo("recommender", "AGENT_ERROR", result.error(), result.retryable());
             return Map.of(
                     "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), "subgraph_error_handler"),
                     "nodeHistory",  "recommender"

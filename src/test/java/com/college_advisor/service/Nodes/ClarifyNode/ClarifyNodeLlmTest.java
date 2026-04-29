@@ -2,7 +2,7 @@ package com.college_advisor.service.Nodes.ClarifyNode;
 
 import com.college_advisor.service.graph.ParentGraph;
 import com.college_advisor.service.graph.state.MainState;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,10 +33,11 @@ class ClarifyNodeLlmTest {
             props.load(in);
         }
 
-        String apiKey    = props.getProperty("google.ai.gemini.api-key");
-        String modelName = props.getProperty("google.ai.gemini.model-name");
+        String apiKey    = props.getProperty("dashscope.api-key");
+        String modelName = props.getProperty("dashscope.model-name");
 
-        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(0.2)

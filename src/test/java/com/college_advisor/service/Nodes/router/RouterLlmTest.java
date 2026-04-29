@@ -1,6 +1,6 @@
 package com.college_advisor.service.Nodes.router;
 
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class RouterLlmTest {
 
-    private static GeminiRouterClient client;
+    private static RouterClient client;
 
     @BeforeAll
     static void setUp() throws Exception {
@@ -22,9 +22,9 @@ public class RouterLlmTest {
                 .getResourceAsStream("application-local.properties")) {
             props.load(in);
         }
-        client = new GeminiRouterClient(
-                props.getProperty("google.ai.gemini.api-key"),
-                props.getProperty("google.ai.gemini.model-name"));
+        client = new RouterClient(
+                props.getProperty("dashscope.api-key"),
+                props.getProperty("dashscope.model-name"));
     }
 
     // ─────────────────────────────────────────────────────────────────

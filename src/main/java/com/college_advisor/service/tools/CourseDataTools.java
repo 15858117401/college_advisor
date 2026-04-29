@@ -1,6 +1,6 @@
 package com.college_advisor.service.tools;
 
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
@@ -26,10 +26,10 @@ public class CourseDataTools {
     private static final Pattern COURSE_CODE_PATTERN = Pattern.compile("[A-Z]{2,4}\\s+\\d{3}");
 
     private final JdbcTemplate jdbc;
-    private final GeminiEmbeddingClient embeddingClient;
+    private final EmbeddingClient embeddingClient;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public CourseDataTools(JdbcTemplate jdbc, GeminiEmbeddingClient embeddingClient) {
+    public CourseDataTools(JdbcTemplate jdbc, EmbeddingClient embeddingClient) {
         this.jdbc = jdbc;
         this.embeddingClient = embeddingClient;
     }

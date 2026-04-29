@@ -1,20 +1,21 @@
 package com.college_advisor.service.rag.client;
 
 import dev.langchain4j.data.embedding.Embedding;
-import dev.langchain4j.model.googleai.GoogleAiEmbeddingModel;
+import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 
 /**
- * Wraps langchain4j {@code GoogleAiEmbeddingModel} to expose a simple {@code float[]} API.
+ * Wraps langchain4j {@code OpenAiEmbeddingModel} (DashScope-compatible) to expose a simple {@code float[]} API.
  */
-public class GeminiEmbeddingClient {
+public class EmbeddingClient {
 
-    private final GoogleAiEmbeddingModel embeddingModel;
+    private final OpenAiEmbeddingModel embeddingModel;
 
-    public GeminiEmbeddingClient(String apiKey, String embeddingModelName, int outputDimensionality) {
-        this.embeddingModel = GoogleAiEmbeddingModel.builder()
+    public EmbeddingClient(String apiKey, String embeddingModelName, int outputDimensionality) {
+        this.embeddingModel = OpenAiEmbeddingModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(embeddingModelName)
-                .outputDimensionality(outputDimensionality)
+                .dimensions(outputDimensionality)
                 .build();
     }
 
@@ -31,7 +32,7 @@ public class GeminiEmbeddingClient {
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            throw new RuntimeException("Gemini embed failed: " + e.getMessage(), e);
+            throw new RuntimeException("Embed failed: " + e.getMessage(), e);
         }
     }
 }

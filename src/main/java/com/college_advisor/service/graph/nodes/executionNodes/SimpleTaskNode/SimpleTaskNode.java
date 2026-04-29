@@ -49,7 +49,7 @@ public class SimpleTaskNode implements NodeAction<MainState> {
 
         ReactResult result = reactAgent.run(state.userInput());
         if (!result.success()) {
-            ErrorInfo err = new ErrorInfo("simple_task", "AGENT_ERROR", result.error(), true);
+            ErrorInfo err = new ErrorInfo("simple_task", "AGENT_ERROR", result.error(), result.retryable());
             return Map.of(
                     "errorContext", new ErrorContext(err, state.errorContext().nodeRetries(), null),
                     "nodeHistory",  "simple_task"

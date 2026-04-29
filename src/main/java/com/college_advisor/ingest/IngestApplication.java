@@ -1,7 +1,7 @@
 package com.college_advisor.ingest;
 
 import com.college_advisor.service.rag.CatalogIngestionService;
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,9 +26,9 @@ public class IngestApplication {
         try (HikariDataSource ds = new HikariDataSource(hikari)) {
             JdbcTemplate jdbc = new JdbcTemplate(ds);
 
-            GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(
-                    props.getProperty("google.ai.gemini.api-key"),
-                    props.getProperty("google.ai.gemini.embedding-model-name"),
+            EmbeddingClient embeddingClient = new EmbeddingClient(
+                    props.getProperty("dashscope.api-key"),
+                    props.getProperty("dashscope.embedding-model-name"),
                     Integer.parseInt(props.getProperty("ingest.output-dimensionality", "768"))
             );
 

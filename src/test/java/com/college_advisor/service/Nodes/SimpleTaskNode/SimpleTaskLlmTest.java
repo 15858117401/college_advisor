@@ -1,9 +1,9 @@
 package com.college_advisor.service.Nodes.SimpleTaskNode;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.college_advisor.service.tools.CourseDataTools;
 import com.college_advisor.service.tools.CourseSectionTools;
 import com.college_advisor.service.tools.GraduationTools;
@@ -12,7 +12,7 @@ import com.college_advisor.service.tools.SkillTools;
 import com.college_advisor.service.tools.TavilyClient;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,9 +46,9 @@ class SimpleTaskLlmTest {
             props.load(in);
         }
 
-        String apiKey         = props.getProperty("google.ai.gemini.api-key");
-        String modelName      = props.getProperty("google.ai.gemini.model-name");
-        String embeddingModel = props.getProperty("google.ai.gemini.embedding-model-name");
+        String apiKey         = props.getProperty("dashscope.api-key");
+        String modelName      = props.getProperty("dashscope.model-name");
+        String embeddingModel = props.getProperty("dashscope.embedding-model-name");
         String tavilyApiKey   = props.getProperty("tavily.api-key");
 
         HikariConfig hikari = new HikariConfig();
@@ -58,10 +58,11 @@ class SimpleTaskLlmTest {
         dataSource = new HikariDataSource(hikari);
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(apiKey, embeddingModel, 768);
+        EmbeddingClient embeddingClient = new EmbeddingClient(apiKey, embeddingModel, 768);
         TavilyClient tavily = new TavilyClient(tavilyApiKey);
 
-        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(0.2)
@@ -74,7 +75,7 @@ class SimpleTaskLlmTest {
         SkillTools skill = new SkillTools(jdbc);
 
         graph = ParentGraph.build(
-                new GeminiRouterClient(apiKey, modelName),
+                new RouterClient(apiKey, modelName),
                 chatModel,
                 courseData,
                 sections,

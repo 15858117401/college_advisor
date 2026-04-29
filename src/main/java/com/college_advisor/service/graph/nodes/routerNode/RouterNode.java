@@ -1,6 +1,6 @@
 package com.college_advisor.service.graph.nodes.routerNode;
 
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
 import org.bsc.langgraph4j.action.NodeAction;
 
@@ -12,7 +12,7 @@ public class RouterNode implements NodeAction<MainState> {
     private final String fixedRoute;        // null in LLM mode
 
     // ── LLM mode ──────────────────────────────────────────────────────────
-    private final GeminiRouterClient client; // null in stub mode
+    private final RouterClient client; // null in stub mode
 
     /** Default stub constructor — preserves existing no-arg behaviour */
     public RouterNode() {
@@ -25,8 +25,8 @@ public class RouterNode implements NodeAction<MainState> {
         this.client     = null;
     }
 
-    /** LLM constructor — used in production via GeminiConfig */
-    public RouterNode(GeminiRouterClient client) {
+    /** LLM constructor — used in production via LlmConfig */
+    public RouterNode(RouterClient client) {
         this.client     = client;
         this.fixedRoute = null;
     }

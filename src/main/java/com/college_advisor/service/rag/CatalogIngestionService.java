@@ -1,6 +1,6 @@
 package com.college_advisor.service.rag;
 
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.college_advisor.service.rag.dto.CourseDraft;
 import com.college_advisor.service.rag.dto.CourseSectionDraft;
 import com.college_advisor.service.rag.dto.ParsedCatalog;
@@ -30,13 +30,13 @@ public class CatalogIngestionService {
     private static final int MAX_EMBED_CHARS = 28_000;
 
     private final JdbcTemplate jdbcTemplate;
-    private final GeminiEmbeddingClient embeddingClient;
+    private final EmbeddingClient embeddingClient;
 
     private final String majorCode;
 
     public CatalogIngestionService(
             JdbcTemplate jdbcTemplate,
-            GeminiEmbeddingClient embeddingClient,
+            EmbeddingClient embeddingClient,
             String majorCode) {
         this.jdbcTemplate = jdbcTemplate;
         this.embeddingClient = embeddingClient;

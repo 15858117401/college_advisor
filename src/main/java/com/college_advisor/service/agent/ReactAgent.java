@@ -78,17 +78,28 @@ public class ReactAgent {
                         Thread.sleep(backoffMs(attempt));
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        return ReactResult.fail("INTERRUPTED: " + ie.getMessage());
+                        return ReactResult.fail("INTERRUPTED: " + ie.getMessage(), false);
                     }
                 } else {
                     String label = classify(e);
                     System.out.printf("[ReactAgent] %s (attempt %d): %s%n",
                             label, attempt + 1, e.getMessage());
-                    return ReactResult.fail(label + ": " + e.getMessage());
+                    return ReactResult.fail(label + ": " + e.getMessage(), isGraphRetryable(label));
                 }
             }
         }
-        return ReactResult.fail("MAX_RETRIES_EXCEEDED");
+        return ReactResult.fail("MAX_RETRIES_EXCEEDED", false);
+    }
+
+    /**
+     * Whether the graph-level error handler should retry the node.
+     * MAX_TOOL_CALLS, AUTH_ERROR, CONTEXT_OVERFLOW are structural — retrying won't help.
+     */
+    private boolean isGraphRetryable(String label) {
+        return switch (label) {
+            case "MAX_TOOL_CALLS", "AUTH_ERROR", "CONTEXT_OVERFLOW" -> false;
+            default -> true;
+        };
     }
 
     private boolean isTransient(Exception e) {

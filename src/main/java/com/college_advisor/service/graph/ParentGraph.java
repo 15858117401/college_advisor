@@ -1,6 +1,6 @@
 package com.college_advisor.service.graph;
 
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.nodes.*;
 import com.college_advisor.service.tools.CourseDataTools;
 import com.college_advisor.service.tools.CourseSectionTools;
@@ -38,7 +38,7 @@ public class ParentGraph {
      * Production mode — all active nodes use langchain4j ChatModel.
      */
     public static CompiledGraph<MainState> build(
-            GeminiRouterClient routerClient,
+            RouterClient routerClient,
             ChatModel chatModel,
             CourseDataTools courseData,
             CourseSectionTools courseSections,
@@ -64,7 +64,7 @@ public class ParentGraph {
      * No-DB test mode — real router + real ClarifyNode/SingleTaskNode/MultiTaskNode, stub ExecutionSubgraph.
      */
     public static CompiledGraph<MainState> build(
-            GeminiRouterClient routerClient,
+            RouterClient routerClient,
             ChatModel chatModel) throws Exception {
 
         var router      = new RouterNode(routerClient);

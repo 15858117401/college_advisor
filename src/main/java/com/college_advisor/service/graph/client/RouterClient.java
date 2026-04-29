@@ -1,23 +1,24 @@
 package com.college_advisor.service.graph.client;
 
 import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 
 import java.util.Set;
 
-public class GeminiRouterClient {
+public class RouterClient {
 
     private static final Set<String> VALID_ROUTES =
             Set.of("clarify", "simple_task", "build_single_plan", "planner");
 
     private final ChatModel model;
 
-    public GeminiRouterClient(String apiKey, String modelName) {
-        this.model = GoogleAiGeminiChatModel.builder()
+    public RouterClient(String apiKey, String modelName) {
+        this.model = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(0.0)
-                .maxOutputTokens(800)
+                .maxTokens(800)
                 .build();
     }
 
@@ -30,7 +31,7 @@ public class GeminiRouterClient {
             String response = model.chat(buildPrompt(userInput));
             return parseRoute(response);
         } catch (Exception e) {
-            System.err.println("[GeminiRouterClient] classification failed, defaulting to simple_task: " + e.getMessage());
+            System.err.println("[RouterClient] classification failed, defaulting to simple_task: " + e.getMessage());
             return "simple_task";
         }
     }

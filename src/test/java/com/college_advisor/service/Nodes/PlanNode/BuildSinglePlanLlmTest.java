@@ -1,11 +1,11 @@
 package com.college_advisor.service.Nodes.PlanNode;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
 import com.college_advisor.service.graph.state.Plan;
 import com.college_advisor.service.graph.state.PlanTask;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,17 +39,18 @@ class BuildSinglePlanLlmTest {
             props.load(in);
         }
 
-        String apiKey    = props.getProperty("google.ai.gemini.api-key");
-        String modelName = props.getProperty("google.ai.gemini.model-name");
+        String apiKey    = props.getProperty("dashscope.api-key");
+        String modelName = props.getProperty("dashscope.model-name");
 
-        GoogleAiGeminiChatModel chatModel = GoogleAiGeminiChatModel.builder()
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(0.2)
                 .build();
 
         // 真实 router + 真实 SingleTaskNode；ExecutionSubgraph 为 stub，不需要 DB
-        graph = ParentGraph.build(new GeminiRouterClient(apiKey, modelName), chatModel);
+        graph = ParentGraph.build(new RouterClient(apiKey, modelName), chatModel);
     }
 
     @ParameterizedTest(name = "[build_single_plan] \"{0}\"")

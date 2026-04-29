@@ -1,7 +1,7 @@
 package com.college_advisor.ingest;
 
 import com.college_advisor.service.rag.StatMdParser;
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.college_advisor.service.rag.dto.CourseDraft;
 import com.college_advisor.service.rag.dto.ParsedCatalog;
 import com.pgvector.PGvector;
@@ -40,9 +40,9 @@ public class RagIngestApplication {
         try (HikariDataSource ds = new HikariDataSource(hikari)) {
             JdbcTemplate jdbc = new JdbcTemplate(ds);
 
-            GeminiEmbeddingClient embeddingClient = new GeminiEmbeddingClient(
-                    props.getProperty("google.ai.gemini.api-key"),
-                    props.getProperty("google.ai.gemini.embedding-model-name"),
+            EmbeddingClient embeddingClient = new EmbeddingClient(
+                    props.getProperty("dashscope.api-key"),
+                    props.getProperty("dashscope.embedding-model-name"),
                     Integer.parseInt(props.getProperty("ingest.output-dimensionality", "768"))
             );
 

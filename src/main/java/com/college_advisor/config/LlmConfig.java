@@ -1,11 +1,12 @@
 package com.college_advisor.config;
 
 import com.college_advisor.service.graph.ParentGraph;
-import com.college_advisor.service.graph.client.GeminiRouterClient;
+import com.college_advisor.service.graph.client.RouterClient;
 import com.college_advisor.service.graph.state.MainState;
-import com.college_advisor.service.rag.client.GeminiEmbeddingClient;
+import com.college_advisor.service.rag.client.EmbeddingClient;
 import com.college_advisor.service.tools.*;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.openai.OpenAiChatModel;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -13,27 +14,27 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @Configuration
-public class GeminiConfig {
+public class LlmConfig {
 
-    @Value("${google.ai.gemini.api-key}")
+    @Value("${dashscope.api-key}")
     private String apiKey;
 
-    @Value("${google.ai.gemini.model-name}")
+    @Value("${dashscope.model-name}")
     private String modelName;
 
     @Value("${tavily.api-key}")
     private String tavilyApiKey;
 
     @Bean
-    public GeminiRouterClient geminiRouterClient() {
-        return new GeminiRouterClient(apiKey, modelName);
+    public RouterClient routerClient() {
+        return new RouterClient(apiKey, modelName);
     }
 
     @Bean
-    public GeminiEmbeddingClient geminiEmbeddingClient(
-            @Value("${google.ai.gemini.api-key}") String apiKey,
-            @Value("${google.ai.gemini.embedding-model-name}") String embeddingModelName) {
-        return new GeminiEmbeddingClient(apiKey, embeddingModelName, 768);
+    public EmbeddingClient embeddingClient(
+            @Value("${dashscope.api-key}") String apiKey,
+            @Value("${dashscope.embedding-model-name}") String embeddingModelName) {
+        return new EmbeddingClient(apiKey, embeddingModelName, 768);
     }
 
     @Bean
@@ -42,10 +43,11 @@ public class GeminiConfig {
     }
 
     @Bean
-    public GoogleAiGeminiChatModel geminiChatModel(
-            @Value("${google.ai.gemini.api-key}") String apiKey,
-            @Value("${google.ai.gemini.model-name}") String modelName) {
-        return GoogleAiGeminiChatModel.builder()
+    public ChatModel chatModel(
+            @Value("${dashscope.api-key}") String apiKey,
+            @Value("${dashscope.model-name}") String modelName) {
+        return OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(0.2)
@@ -54,7 +56,7 @@ public class GeminiConfig {
 
     @Bean
     public CourseDataTools courseDataTools(JdbcTemplate jdbc,
-                                           GeminiEmbeddingClient embeddingClient) {
+                                           EmbeddingClient embeddingClient) {
         return new CourseDataTools(jdbc, embeddingClient);
     }
 
@@ -80,16 +82,16 @@ public class GeminiConfig {
 
     @Bean
     public CompiledGraph<MainState> compiledGraph(
-            GeminiRouterClient geminiRouterClient,
-            GoogleAiGeminiChatModel geminiChatModel,
+            RouterClient routerClient,
+            ChatModel chatModel,
             CourseDataTools courseDataTools,
             CourseSectionTools courseSectionTools,
             GraduationTools graduationTools,
             ProfessorRatingTools professorRatingTools,
             SkillTools skillTools) throws Exception {
         return ParentGraph.build(
-                geminiRouterClient,
-                geminiChatModel,
+                routerClient,
+                chatModel,
                 courseDataTools,
                 courseSectionTools,
                 graduationTools,
