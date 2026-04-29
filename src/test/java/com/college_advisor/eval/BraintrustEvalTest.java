@@ -29,11 +29,12 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * Braintrust eval — cases categorized by route for selective runs.
+ * Braintrust eval — cases categorized by route, each case runs concurrently.
+ * Each @ParameterizedTest invocation creates its own listener+model+graph
+ * so per-case token counts are fully isolated even under parallel execution.
  *
- * Run one category:  ./mvnw test -Dtest="BraintrustEvalTest#runSimpleTask"
- * Run all (sequential): ./mvnw test -Dtest=BraintrustEvalTest
- * Run all concurrently: ./mvnw test -Dtest=BraintrustEvalConcurrentTest
+ * Run one category:     ./mvnw test -Dtest="BraintrustEvalTest#runSimpleTask"
+ * Run all (concurrent): ./mvnw test -Dtest=BraintrustEvalTest
  */
 class BraintrustEvalTest {
 
@@ -81,13 +82,20 @@ class BraintrustEvalTest {
         );
     }
 
-    // ── Shared infrastructure (sequential cases share listener safely) ─────────
+    // ── Shared infrastructure (stateless / thread-safe) ───────────────────────
 
-    private static HikariDataSource         dataSource;
-    private static CompiledGraph<MainState>  graph;
-    private static LlmEventListener         listener;
-    private static BraintrustLogger         braintrust;
-    private static String                   experimentId;
+    private static String           dashApiKey;
+    private static String           modelName;
+    private static String           embeddingModel;
+    private static String           tavilyApiKey;
+    private static HikariDataSource dataSource;
+    private static CourseDataTools  courseData;
+    private static CourseSectionTools sections;
+    private static GraduationTools  graduation;
+    private static ProfessorRatingTools profRating;
+    private static SkillTools       skill;
+    private static BraintrustLogger braintrust;
+    private static String           experimentId;
 
     @BeforeAll
     static void setUp() throws Exception {
@@ -97,41 +105,28 @@ class BraintrustEvalTest {
             props.load(in);
         }
 
-        String dashApiKey     = props.getProperty("dashscope.api-key");
-        String modelName      = props.getProperty("dashscope.model-name");
-        String embeddingModel = props.getProperty("dashscope.embedding-model-name");
-        String tavilyApiKey   = props.getProperty("tavily.api-key");
-        String braintrustKey  = props.getProperty("braintrust.api-key");
-
-        listener = new LlmEventListener();
-        List<ChatModelListener> ll = List.of(listener);
-
-        OpenAiChatModel chatModel = OpenAiChatModel.builder()
-                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
-                .apiKey(dashApiKey)
-                .modelName(modelName)
-                .temperature(0.2)
-                .listeners(ll)
-                .build();
+        dashApiKey    = props.getProperty("dashscope.api-key");
+        modelName     = props.getProperty("dashscope.model-name");
+        embeddingModel = props.getProperty("dashscope.embedding-model-name");
+        tavilyApiKey  = props.getProperty("tavily.api-key");
+        String braintrustKey = props.getProperty("braintrust.api-key");
 
         HikariConfig hikari = new HikariConfig();
         hikari.setJdbcUrl(props.getProperty("spring.datasource.url"));
         hikari.setUsername(props.getProperty("spring.datasource.username").strip());
         hikari.setPassword(props.getProperty("spring.datasource.password").strip());
+        hikari.setMaximumPoolSize(20);
         dataSource = new HikariDataSource(hikari);
 
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         EmbeddingClient embeddingClient = new EmbeddingClient(dashApiKey, embeddingModel, 768);
         TavilyClient tavily = new TavilyClient(tavilyApiKey);
 
-        graph = ParentGraph.build(
-                new RouterClient(dashApiKey, modelName, ll),
-                chatModel,
-                new CourseDataTools(jdbc, embeddingClient),
-                new CourseSectionTools(jdbc),
-                new GraduationTools(jdbc),
-                new ProfessorRatingTools(tavily),
-                new SkillTools(jdbc));
+        courseData  = new CourseDataTools(jdbc, embeddingClient);
+        sections    = new CourseSectionTools(jdbc);
+        graduation  = new GraduationTools(jdbc);
+        profRating  = new ProfessorRatingTools(tavily);
+        skill       = new SkillTools(jdbc);
 
         braintrust = new BraintrustLogger(braintrustKey);
         String experimentName = PROJECT_NAME + "-" + FMT.format(Instant.now());
@@ -145,46 +140,60 @@ class BraintrustEvalTest {
     }
 
     // ── Per-category parameterized tests ──────────────────────────────────────
+    // junit-platform.properties sets mode.default=concurrent, so each
+    // parameterized invocation runs in parallel. Each case creates its own
+    // listener + model + graph to avoid shared-state races.
 
     @ParameterizedTest(name = "[simple_task] {0}")
     @MethodSource("simpleTaskInputs")
     void runSimpleTask(String input) throws Exception {
-        runSingleCase(input);
+        runIsolated(input);
     }
 
     @ParameterizedTest(name = "[clarify] {0}")
     @MethodSource("clarifyInputs")
     void runClarify(String input) throws Exception {
-        runSingleCase(input);
+        runIsolated(input);
     }
 
     @ParameterizedTest(name = "[build_single_plan] {0}")
     @MethodSource("buildSinglePlanInputs")
     void runBuildSinglePlan(String input) throws Exception {
-        runSingleCase(input);
+        runIsolated(input);
     }
 
     @ParameterizedTest(name = "[planner] {0}")
     @MethodSource("plannerInputs")
     void runPlanner(String input) throws Exception {
-        runSingleCase(input);
+        runIsolated(input);
     }
 
     // ── Core logic ────────────────────────────────────────────────────────────
 
-    static void runSingleCase(String input,
-                               LlmEventListener caseListener,
-                               CompiledGraph<MainState> caseGraph,
-                               BraintrustLogger bt,
-                               String expId) throws Exception {
-        caseListener.reset();
+    /** Creates per-case listener + model + router + graph — no shared mutable state. */
+    private static void runIsolated(String input) throws Exception {
+        LlmEventListener caseListener = new LlmEventListener();
+        List<ChatModelListener> ll = List.of(caseListener);
+
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
+                .apiKey(dashApiKey)
+                .modelName(modelName)
+                .temperature(0.2)
+                .listeners(ll)
+                .build();
+
+        CompiledGraph<MainState> caseGraph = ParentGraph.build(
+                new RouterClient(dashApiKey, modelName, ll),
+                chatModel,
+                courseData, sections, graduation, profRating, skill);
 
         long wallStart = System.currentTimeMillis();
         MainState state;
         try {
             state = caseGraph.invoke(Map.of("userInput", input)).get();
         } catch (Exception e) {
-            System.err.printf("[BraintrustEvalTest] graph.invoke failed for [%s]: %s%n", input, e);
+            System.err.printf("[BraintrustEvalTest] graph.invoke failed [%s]: %s%n", input, e);
             return;
         }
         long wallLatencyMs = System.currentTimeMillis() - wallStart;
@@ -216,7 +225,7 @@ class BraintrustEvalTest {
         metrics.put("totalTokens",      caseListener.totalTokens());
         metrics.put("llmCallCount",     calls.size());
 
-        bt.logEvent(expId, new BraintrustEvent(
+        braintrust.logEvent(experimentId, new BraintrustEvent(
                 UUID.randomUUID().toString(),
                 input,
                 state.response() != null ? state.response() : "",
@@ -230,12 +239,7 @@ class BraintrustEvalTest {
                 caseListener.totalCompletionTokens(), calls.size(), input);
     }
 
-    // Convenience overload for sequential tests that share the static state
-    private void runSingleCase(String input) throws Exception {
-        runSingleCase(input, listener, graph, braintrust, experimentId);
-    }
-
-    static Object serializePlan(Plan plan) {
+    private static Object serializePlan(Plan plan) {
         if (plan == null || plan.chains() == null || plan.chains().isEmpty()) return null;
         List<List<Map<String, Object>>> chains = new ArrayList<>();
         for (List<PlanTask> chain : plan.chains()) {

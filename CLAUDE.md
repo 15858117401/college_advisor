@@ -56,7 +56,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **No REST API.** The system is graph-only — no controllers or HTTP endpoints. Entry points are `Main.main()` (skeleton runner) and `CollegeAdvisorApplication.main()` (Spring Boot, auto-activates `local` profile). Requests are submitted programmatically to the compiled `StateGraph`.
 
-Spring Boot 4.0.5 (Java 17) multi-agent college advising system using **langgraph4j 1.8.13** for graph orchestration and **langchain4j 1.13.1** for all LLM interactions. Gemini 2.5 Flash is the model, configured in `src/main/resources/application-local.properties`.
+Spring Boot 4.0.5 (Java 17) multi-agent college advising system using **langgraph4j 1.8.13** for graph orchestration and **langchain4j 1.13.1** for all LLM interactions. `qwen-plus` (via DashScope / Alibaba Cloud) is the model, configured in `src/main/resources/application-local.properties`. Both `ChatModel` and `EmbeddingClient` use `OpenAiChatModel`/`OpenAiEmbeddingModel` pointed at DashScope's OpenAI-compatible endpoint (`https://dashscope.aliyuncs.com/compatible-mode/v1`).
 
 ### Graph (`service/graph/`)
 
@@ -65,13 +65,13 @@ Spring Boot 4.0.5 (Java 17) multi-agent college advising system using **langgrap
 | Overload | Usage |
 |----------|-------|
 | `build()` | Defaults to `build("simple_task")` |
-| `build(GeminiRouterClient, ChatModel, CourseDataTools, CourseSectionTools, GraduationTools, ProfessorRatingTools, SkillTools)` | Production — all nodes real |
-| `build(GeminiRouterClient, ChatModel)` | No-DB tests — real router + planning nodes, stub ExecutionSubgraph |
+| `build(RouterClient, ChatModel, CourseDataTools, CourseSectionTools, GraduationTools, ProfessorRatingTools, SkillTools)` | Production — all nodes real |
+| `build(RouterClient, ChatModel)` | No-DB tests — real router + planning nodes, stub ExecutionSubgraph |
 | `build(String forceRoute, ChatModel, CourseDataTools, CourseSectionTools, GraduationTools, ProfessorRatingTools)` | Stub-router tests — real SimpleTaskNode |
 | `build(String forceRoute, ChatModel)` | Stub-router tests — real planning nodes, no DB |
 | `build(String forceRoute)` | Skeleton tests — all stub nodes |
 
-Every request enters `router`, which calls Gemini to classify intent, then branches:
+Every request enters `router`, which calls the LLM to classify intent, then branches:
 
 | Route | Node(s) | When |
 |-------|---------|------|
@@ -136,14 +136,14 @@ Six domain classes with `@Tool` annotations — langchain4j generates schemas au
 
 | Class | Tools | Dependencies |
 |-------|-------|-------------|
-| `CourseDataTools` | `searchCourses`, `getCourseDetails`, `filterCourses`, `findAvailableCourses`, `findCoursesByPrerequisite`, `findCoursesByInstructor`, `getPrerequisiteChain` | `JdbcTemplate` + `GeminiEmbeddingClient` |
+| `CourseDataTools` | `searchCourses`, `getCourseDetails`, `filterCourses`, `findAvailableCourses`, `findCoursesByPrerequisite`, `findCoursesByInstructor`, `getPrerequisiteChain` | `JdbcTemplate` + `EmbeddingClient` |
 | `CourseSectionTools` | `getCourseSections` | `JdbcTemplate` |
 | `GraduationTools` | `getGraduationRequirements` | `JdbcTemplate` |
 | `ProfessorRatingTools` | `searchRateMyProfessor`, `searchReddit` | `TavilyClient` |
 | `SkillTools` | `loadSkill` | `JdbcTemplate` |
 | `TerminateTool` | `terminate` | none — auto-injected by `ReactAgent` |
 
-`SkillTools` is recommender-exclusive. `TerminateTool` is injected automatically by `ReactAgent` — never pass it manually. `TavilyClient` wraps the Tavily search API with hand-rolled HTTP (no langchain4j equivalent at version 1.13.1). `GeminiEmbeddingClient` wraps `GoogleAiEmbeddingModel` from langchain4j.
+`SkillTools` is recommender-exclusive. `TerminateTool` is injected automatically by `ReactAgent` — never pass it manually. `TavilyClient` wraps the Tavily search API with hand-rolled HTTP (no langchain4j equivalent at version 1.13.1). `EmbeddingClient` wraps `GoogleAiEmbeddingModel` from langchain4j.
 
 `SkillTools.loadSkill()` constraint: `@Tool` description and `RecommenderNode.SYSTEM_PROMPT` both instruct the LLM to call it at most once, as the very first tool call, using a CoT reasoning step to decide which skill applies.
 
@@ -183,18 +183,18 @@ Each node implements `NodeAction<S>` (S = `MainState` or `SubgraphState`):
 
 Nodes have two constructors: no-arg for skeleton/test (null reactAgent), full-arg for production.
 
-### Router (`service/graph/client/GeminiRouterClient.java`)
+### Router (`service/graph/client/RouterClient.java`)
 
-Wraps `GoogleAiGeminiChatModel` (`temperature=0`, `maxOutputTokens=800`). `classify(String userInput)` calls `buildPrompt()` (70-line routing rules) → `model.chat()` → `parseRoute()` (extracts last `category:` token, maps `composite_task` → `planner`). Falls back to `simple_task` on any error.
+Wraps `OpenAiChatModel` via DashScope (`temperature=0`, `maxTokens=800`). `classify(String userInput)` calls `buildPrompt()` (70-line routing rules) → `model.chat()` → `parseRoute()` (extracts last `category:` token, maps `composite_task` → `planner`). Falls back to `simple_task` on any error.
 
 ### Spring wiring
 
-`GeminiConfig` (`@Configuration`) produces: `GeminiRouterClient`, `GeminiEmbeddingClient`, `TavilyClient`, `GoogleAiGeminiChatModel` (temp=0.2), `CourseDataTools`, `CourseSectionTools`, `GraduationTools`, `ProfessorRatingTools`, `SkillTools`, `CompiledGraph<MainState>`. `CollegeAdvisorApplicationTests` requires `@ActiveProfiles("local")`.
+`LlmConfig` (`@Configuration`) produces: `RouterClient`, `EmbeddingClient`, `TavilyClient`, `OpenAiChatModel` (temp=0.2, DashScope), `CourseDataTools`, `CourseSectionTools`, `GraduationTools`, `ProfessorRatingTools`, `SkillTools`, `CompiledGraph<MainState>`. `CollegeAdvisorApplicationTests` requires `@ActiveProfiles("local")`.
 
 Properties in `application-local.properties`:
-- `google.ai.gemini.api-key`
-- `google.ai.gemini.model-name`
-- `google.ai.gemini.embedding-model-name`
+- `dashscope.api-key`
+- `dashscope.model-name`
+- `dashscope.embedding-model-name`
 - `tavily.api-key`
 - `spring.datasource.url/username/password`
 
@@ -210,7 +210,7 @@ Properties in `application-local.properties`:
 
 ### RAG ingestion pipeline (`service/rag/`)
 
-Offline pipeline: `stat.md` → `StatMdParser` → `GeminiEmbeddingClient` → Supabase/pgvector. Two standalone entry points (no Spring):
+Offline pipeline: `stat.md` → `StatMdParser` → `EmbeddingClient` → Supabase/pgvector. Two standalone entry points (no Spring):
 - `IngestApplication` — upserts `graduation_requirements`, `courses`, `course_sections`
 - `RagIngestApplication` — writes `course_chunks` with richer metadata
 
