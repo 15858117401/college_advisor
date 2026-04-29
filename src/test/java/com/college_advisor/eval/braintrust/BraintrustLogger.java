@@ -1,5 +1,6 @@
 package com.college_advisor.eval.braintrust;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.net.URI;
@@ -57,7 +58,12 @@ public class BraintrustLogger {
                     "Braintrust createExperiment failed: HTTP " + response.statusCode()
                     + " — " + response.body());
         }
-        return mapper.readTree(response.body()).get("id").asText();
+        JsonNode idNode = mapper.readTree(response.body()).get("id");
+        if (idNode == null || idNode.isNull()) {
+            throw new RuntimeException(
+                    "Braintrust createExperiment: response missing 'id' field — body: " + response.body());
+        }
+        return idNode.asText();
     }
 
     /**
@@ -89,7 +95,7 @@ public class BraintrustLogger {
                         + response.statusCode() + " — " + response.body());
             }
         } catch (Exception e) {
-            System.err.println("[BraintrustLogger] logEvent error: " + e.getMessage());
+            System.err.println("[BraintrustLogger] logEvent error: " + e);
         }
     }
 }
