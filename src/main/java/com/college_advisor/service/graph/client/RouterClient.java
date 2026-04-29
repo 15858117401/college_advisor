@@ -59,6 +59,11 @@ public class RouterClient {
                 You are a router for a STAT-major advising assistant at UIUC.
                 The student message may be in any language.
 
+                If CONVERSATION HISTORY is provided, use it to resolve references
+                (e.g. "that course", "it", "those courses") before routing.
+                A follow-up like "Who teaches that course?" after discussing STAT 400
+                should be treated as "Who teaches STAT 400?" and routed to simple_task.
+
                 Think step by step, then write exactly one final line:
                 Category: <clarify|simple_task|build_single_plan|planner>
 
