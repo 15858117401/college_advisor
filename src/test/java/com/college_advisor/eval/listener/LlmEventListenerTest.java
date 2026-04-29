@@ -97,7 +97,7 @@ class LlmEventListenerTest {
     }
 
     @Test
-    void onErrorRecordsNegativeLatency() {
+    void onErrorAfterRequestRecordsNonNegativeLatency() {
         LlmEventListener listener = new LlmEventListener();
 
         ChatRequest req = ChatRequest.builder()
@@ -110,5 +110,21 @@ class LlmEventListenerTest {
         assertEquals(1, listener.snapshot().size());
         assertEquals("ERROR", listener.snapshot().get(0).modelName());
         assertTrue(listener.snapshot().get(0).latencyMs() >= 0);
+    }
+
+    @Test
+    void onErrorWithoutPrecedingRequestRecordsNegativeOneLatency() {
+        LlmEventListener listener = new LlmEventListener();
+
+        ChatRequest req = ChatRequest.builder()
+                .messages(List.of(UserMessage.from("fail")))
+                .build();
+        Map<Object, Object> attrs = new HashMap<>();
+        // Note: onRequest is NOT called — no NANOS_KEY in attrs
+        listener.onError(new ChatModelErrorContext(new RuntimeException("boom"), req, null, attrs));
+
+        assertEquals(1, listener.snapshot().size());
+        assertEquals("ERROR", listener.snapshot().get(0).modelName());
+        assertEquals(-1L, listener.snapshot().get(0).latencyMs());
     }
 }

@@ -6,8 +6,10 @@ import dev.langchain4j.model.chat.listener.ChatModelRequestContext;
 import dev.langchain4j.model.chat.listener.ChatModelResponseContext;
 import dev.langchain4j.model.output.TokenUsage;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -50,7 +52,7 @@ public class LlmEventListener implements ChatModelListener {
         events.add(new LlmCallEvent("ERROR", 0, 0, 0, latencyMs));
     }
 
-    private long computeLatency(java.util.Map<Object, Object> attributes) {
+    private long computeLatency(Map<Object, Object> attributes) {
         Long startNano = (Long) attributes.get(NANOS_KEY);
         return startNano != null ? (System.nanoTime() - startNano) / 1_000_000L : -1L;
     }
@@ -62,7 +64,7 @@ public class LlmEventListener implements ChatModelListener {
 
     /** Returns an unmodifiable snapshot of all events since last reset(). */
     public List<LlmCallEvent> snapshot() {
-        return Collections.unmodifiableList(new java.util.ArrayList<>(events));
+        return Collections.unmodifiableList(new ArrayList<>(events));
     }
 
     public int totalPromptTokens() {
